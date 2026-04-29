@@ -7,7 +7,6 @@ import { useRevenueCat } from "@/providers/RevenueCatProvider";
 import {
   BULLY_BUCKS_PACKS,
   type BullyBucksPackKey,
-  getBullyBucksAmountForProductId,
 } from "@/constants/bullyBucks";
 
 export type BullyBucksLedgerEntry = {
@@ -174,24 +173,11 @@ export const [BullyBucksProvider, useBullyBucks] = createContextHook(() => {
     async (packKey: BullyBucksPackKey) => {
       const pack = BULLY_BUCKS_PACKS[packKey];
       console.log("[BullyBucks] purchasePack", packKey, pack.productId);
-      const info = await purchaseProduct(pack.productId);
-      const transactions = (info.nonSubscriptionTransactions ?? []) as {
-        productIdentifier: string;
-        transactionIdentifier: string;
-        purchaseDate: string;
-      }[];
-      const matched = [...transactions]
-        .filter((tx) => getBullyBucksAmountForProductId(tx.productIdentifier) === pack.amount)
-        .sort((a, b) => new Date(b.purchaseDate).getTime() - new Date(a.purchaseDate).getTime())[0];
-      const productId = matched?.productIdentifier ?? pack.productId;
-      const amount = getBullyBucksAmountForProductId(productId) ?? pack.amount;
-      const txId = matched?.transactionIdentifier ?? `rc_${productId}_${Date.now()}`;
-      console.log("[BullyBucks] purchasePack txId", txId, "amount", amount, "matched?", !!matched);
-      if (processedTransactionsRef.current.has(txId)) {
-        console.log("[BullyBucks] tx already processed in-memory, refetching", txId);
-        const currentBalance = await refetchBalance();
-        return { creditedAmount: 0, balance: currentBalance };
-      }
+      await purchaseProduct(pack.productId);
+      const productId = pack.productId;
+      const amount = pack.amount;
+      const txId = `bb_${productId}_${userId ?? "anon"}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      console.log("[BullyBucks] purchasePack fresh txId", txId, "amount", amount);
       processedTransactionsRef.current.add(txId);
       try {
         const balanceFromRpc = await creditMutation.mutateAsync({
@@ -215,47 +201,9 @@ export const [BullyBucksProvider, useBullyBucks] = createContextHook(() => {
     [purchaseProduct, creditMutation, refetchBalance, queryClient, userId],
   );
 
-  const creditMutateAsync = creditMutation.mutateAsync;
   useEffect(() => {
     if (!userId || !customerInfo) return;
-    const transactions = (customerInfo.nonSubscriptionTransactions ?? []) as {
-      productIdentifier: string;
-      transactionIdentifier: string;
-      purchaseDate: string;
-    }[];
-    if (transactions.length === 0) return;
-    let cancelled = false;
-    (async () => {
-      let creditedAny = false;
-      for (const tx of transactions) {
-        if (cancelled) return;
-        const amount = getBullyBucksAmountForProductId(tx.productIdentifier);
-        if (!amount) continue;
-        const txId = tx.transactionIdentifier;
-        if (!txId || processedTransactionsRef.current.has(txId)) continue;
-        processedTransactionsRef.current.add(txId);
-        console.log("[BullyBucks] auto-crediting tx", txId, "amount", amount);
-        try {
-          await creditMutateAsync({
-            amount,
-            reason: "revenuecat_purchase",
-            source: tx.productIdentifier,
-            idempotencyKey: txId,
-          });
-          creditedAny = true;
-        } catch (e) {
-          processedTransactionsRef.current.delete(txId);
-          console.log("[BullyBucks] auto-credit failed:", e);
-        }
-      }
-      if (creditedAny && !cancelled) {
-        await refetchBalance();
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, customerInfo, creditMutateAsync, refetchBalance]);
+  }, [userId, customerInfo]);
 
   const isCharacterUnlocked = useCallback(
     (characterId: string): boolean => {
