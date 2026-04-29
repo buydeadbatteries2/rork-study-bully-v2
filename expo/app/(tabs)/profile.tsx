@@ -936,12 +936,13 @@ export default function ProfileScreen() {
 
       if (!isUsingFreeAd && totalCost > 0) {
         console.log("[Profile] Spending Bully Bucks for ad reservation", reservationId, "amount:", totalCost);
-        await spendBullyBucks({
+        const newBalance = await spendBullyBucks({
           amount: totalCost,
-          reason: "ad_purchase",
+          reason: "ad_space_purchase",
           source: "ad_system",
           idempotencyKey: reservationId,
         });
+        console.log("[Profile] Ad purchased with Bully Bucks. New balance:", newBalance);
         didSpend = true;
         await refetchBullyBucks();
         try {
@@ -996,11 +997,12 @@ export default function ProfileScreen() {
         }
       }
 
+      const latestBalance = await refetchBullyBucks();
       Alert.alert(
-        "Success!",
+        isUsingFreeAd ? "Success!" : "Ad purchased!",
         isUsingFreeAd
           ? `Your FREE reward ad has been scheduled for ${selectedDates.length} day(s). Ads start at midnight Eastern Time.`
-          : `Your ad has been scheduled for ${selectedDates.length} day(s) for ${totalCost} Bully Bucks. You earned +${BULLY_BUCKS_PRICES.ad_purchase_gift} Bully Buck for completing this purchase. Ads start at midnight Eastern Time.`
+          : `Your ad has been scheduled for ${selectedDates.length} day(s) for ${totalCost} Bully Bucks. New balance: ${latestBalance}. Ads start at midnight Eastern Time.`
       );
       setShowAdModal(false);
       setSelectedDates([]);
