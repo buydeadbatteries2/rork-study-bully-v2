@@ -1,0 +1,9 @@
+{
+  "apps": [
+    {
+      "name": "Study Bully",
+      "path": "expo",
+      "framework": "react-native"
+    }
+  ]
+}

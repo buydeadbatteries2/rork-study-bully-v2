@@ -1,0 +1,912 @@
+import createContextHook from "@nkzw/create-context-hook";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useRouter, useSegments } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert } from "react-native";
+import { clearStoredAuthSession, getSafeSession, handleRefreshTokenRecovery, isInvalidRefreshTokenError, safeSignOut, supabase } from "@/lib/supabase";
+import { trpcClient } from "@/lib/trpc";
+import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
+
+export type UserRole = "Pupil" | "Student" | "Professional";
+
+export type AppVersionType = "school" | "college" | "careers";
+
+export type GradeLevel = "elementary" | "middle" | "high";
+
+export type CollegeClassification = "Freshman" | "Sophomore" | "Junior" | "Senior" | "Graduate Student";
+export type DegreeType = "Certificate" | "Associate" | "Bachelor's" | "Master's" | "Doctoral";
+export type CareerLevel = "Entry" | "Mid" | "Senior";
+export type WorkArrangement = "Remote" | "On-Site" | "Hybrid";
+
+export type UserProfile = {
+  userId: string;
+  email: string;
+  displayName: string;
+  role: UserRole;
+  registeredVersion: AppVersionType;
+  avatarUrl?: string;
+  firstName?: string;
+  lastName?: string;
+  collegeName?: string;
+  major?: string;
+  gradYear?: string;
+  timezone?: string;
+  gradeLevel?: GradeLevel;
+  childAge?: string;
+  parentName?: string;
+  age?: string;
+  extracurriculars?: string;
+  parentEmail?: string;
+  parentalConsent?: boolean;
+  parentEmailVerified?: boolean;
+  dateOfBirth?: string;
+  employer?: string;
+  position?: string;
+  yearsActive?: string;
+  enterpriseId?: string;
+  classification?: CollegeClassification;
+  degreeType?: DegreeType;
+  minor?: string;
+  currentGPA?: string;
+  careerLevel?: CareerLevel;
+  workArrangement?: WorkArrangement;
+  gradeLevelOverride?: GradeLevel;
+};
+
+type AuthState = {
+  user: UserProfile | null;
+  session: Session | null;
+  isHydrated: boolean;
+  signInWithEmailPassword: (params: {
+    email: string;
+    password: string;
+    version: AppVersionType;
+  }) => Promise<void>;
+  signUpWithEmailPassword: (params: {
+    email: string;
+    password: string;
+    version: AppVersionType;
+  }) => Promise<Session | null>;
+  sendMagicLink: (params: { email: string }) => Promise<void>;
+  signOut: () => Promise<void>;
+  updateProfile: (patch: Partial<UserProfile>) => Promise<void>;
+  saveProfilePatchToSupabase: (patch: Partial<UserProfile>) => Promise<void>;
+  saveProfileToSupabase: () => Promise<void>;
+  getRoleForVersion: (version: AppVersionType) => UserRole;
+  sendParentVerificationOtp: (parentEmail: string) => Promise<void>;
+  verifyParentOtp: (parentEmail: string, code: string) => Promise<void>;
+  restoreUserFromCurrentSession: () => Promise<UserProfile | null>;
+};
+
+function getRoleForVersion(version: AppVersionType): UserRole {
+  switch (version) {
+    case "school":
+      return "Pupil";
+    case "college":
+      return "Student";
+    case "careers":
+      return "Professional";
+  }
+}
+
+const SCHOOL_AGE_MAX = 19;
+
+function calculateAgeFromDOB(dob: string): number {
+  const birthDate = new Date(dob);
+  const today = new Date();
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const monthDiff = today.getMonth() - birthDate.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+    age--;
+  }
+  return age;
+}
+
+export function isSchoolAgeExpired(user: UserProfile | null): boolean {
+  if (!user) return false;
+  if (user.registeredVersion !== "school") return false;
+  if (!user.dateOfBirth) return false;
+  const currentAge = calculateAgeFromDOB(user.dateOfBirth);
+  return currentAge > SCHOOL_AGE_MAX;
+}
+
+const PROFILE_STORAGE_KEY = "sb_profile_v2";
+const PARENT_VERIFICATION_DEBOUNCE_MS = 3000;
+
+type SubscriptionAccessCheck = {
+  status: "active" | "trial" | "trialing" | "paused" | "cancelled" | "canceled" | "expired" | "inactive" | "missing";
+  subscriptionId?: string;
+  prePausePlan?: string | null;
+  prePauseTier?: string | null;
+};
+
+function profileToSupabaseRow(profile: UserProfile): Record<string, unknown> {
+  return {
+    id: profile.userId,
+    email: profile.email,
+    display_name: profile.displayName,
+    role: profile.role,
+    registered_version: profile.registeredVersion,
+    avatar_url: profile.avatarUrl ?? null,
+    first_name: profile.firstName ?? null,
+    last_name: profile.lastName ?? null,
+    college_name: profile.collegeName ?? null,
+    major: profile.major ?? null,
+    minor: profile.minor ?? null,
+    grad_year: profile.gradYear ?? null,
+    timezone: profile.timezone ?? null,
+    grade_level: profile.gradeLevel ?? null,
+    grade_level_override: profile.gradeLevelOverride ?? null,
+    child_age: profile.childAge ?? null,
+    parent_name: profile.parentName ?? null,
+    age: profile.age ?? null,
+    extracurriculars: profile.extracurriculars ?? null,
+    parent_email: profile.parentEmail ?? null,
+    parental_consent: profile.parentalConsent ?? null,
+    parent_email_verified: profile.parentEmailVerified ?? null,
+    date_of_birth: profile.dateOfBirth ?? null,
+    employer: profile.employer ?? null,
+    position: profile.position ?? null,
+    years_active: profile.yearsActive ?? null,
+    enterprise_id: profile.enterpriseId ?? null,
+    classification: profile.classification ?? null,
+    degree_type: profile.degreeType ?? null,
+    current_gpa: profile.currentGPA ?? null,
+    career_level: profile.careerLevel ?? null,
+    work_arrangement: profile.workArrangement ?? null,
+  };
+}
+
+function supabaseRowToProfile(row: Record<string, unknown>): Partial<UserProfile> {
+  const registeredVersion = (row.registered_version as AppVersionType) ?? "college";
+  return {
+    userId: row.id as string,
+    email: row.email as string,
+    displayName: (row.display_name as string) ?? "",
+    role: (row.role as UserRole) ?? "Student",
+    registeredVersion,
+    avatarUrl: (row.avatar_url as string) ?? undefined,
+    firstName: (row.first_name as string) ?? undefined,
+    lastName: (row.last_name as string) ?? undefined,
+    collegeName: (row.college_name as string) ?? undefined,
+    major: (row.major as string) ?? undefined,
+    minor: (row.minor as string) ?? undefined,
+    gradYear: (row.grad_year as string) ?? undefined,
+    timezone: (row.timezone as string) ?? undefined,
+    gradeLevel: (row.grade_level as GradeLevel) ?? undefined,
+    gradeLevelOverride: (row.grade_level_override as GradeLevel) ?? undefined,
+    childAge: (row.child_age as string) ?? undefined,
+    parentName: (row.parent_name as string) ?? undefined,
+    age: (row.age as string) ?? undefined,
+    extracurriculars: (row.extracurriculars as string) ?? undefined,
+    parentEmail: (row.parent_email as string) ?? undefined,
+    parentalConsent: (row.parental_consent as boolean) ?? undefined,
+    parentEmailVerified: (row.parent_email_verified as boolean) ?? undefined,
+    dateOfBirth: (row.date_of_birth as string) ?? undefined,
+    employer: (row.employer as string) ?? undefined,
+    position: (row.position as string) ?? undefined,
+    yearsActive: (row.years_active as string) ?? undefined,
+    enterpriseId: (row.enterprise_id as string) ?? undefined,
+    classification: (row.classification as CollegeClassification) ?? undefined,
+    degreeType: (row.degree_type as DegreeType) ?? undefined,
+    currentGPA: (row.current_gpa as string) ?? undefined,
+    careerLevel: (row.career_level as CareerLevel) ?? undefined,
+    workArrangement: (row.work_arrangement as WorkArrangement) ?? undefined,
+  };
+}
+
+export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
+  const router = useRouter();
+  const segments = useSegments();
+
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
+  const [isHydrated, setIsHydrated] = useState<boolean>(false);
+
+
+  const persistProfile = useCallback(async (nextUser: UserProfile | null) => {
+    try {
+      await AsyncStorage.setItem(
+        PROFILE_STORAGE_KEY,
+        JSON.stringify({ user: nextUser }),
+      );
+    } catch (e) {
+      console.log("[AuthProvider] persist profile error", e);
+    }
+  }, []);
+
+  const loadProfile = useCallback(async (): Promise<UserProfile | null> => {
+    try {
+      const raw = await AsyncStorage.getItem(PROFILE_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { user: UserProfile | null };
+        return parsed.user ?? null;
+      }
+    } catch (e) {
+      console.log("[AuthProvider] load profile error", e);
+    }
+    return null;
+  }, []);
+
+  const fetchSubscriptionAccess = useCallback(async (userId: string): Promise<SubscriptionAccessCheck> => {
+    try {
+      console.log("[AuthProvider] fetchSubscriptionAccess for", userId);
+      const { data, error } = await supabase
+        .from("app_subscriptions")
+        .select("id, status, free_access, pre_pause_plan, pre_pause_tier, renewal_date, access_until, paused_until")
+        .eq("user_id", userId)
+        .maybeSingle();
+
+      if (error) {
+        console.log("[AuthProvider] fetchSubscriptionAccess error:", error.message, error.code);
+        return { status: "missing" };
+      }
+
+      if (!data) {
+        console.log("[AuthProvider] fetchSubscriptionAccess: no subscription row");
+        return { status: "missing" };
+      }
+
+      const row = data as { id: string; status: string | null; free_access: boolean | null; pre_pause_plan: string | null; pre_pause_tier: string | null; renewal_date?: string | null; access_until?: string | null; paused_until?: string | null };
+      if (row.free_access === true) {
+        return { status: "active", subscriptionId: row.id, prePausePlan: row.pre_pause_plan, prePauseTier: row.pre_pause_tier };
+      }
+
+      let status = row.status === "active" || row.status === "trial" || row.status === "trialing" || row.status === "cancelled" || row.status === "canceled" || row.status === "expired" || row.status === "inactive"
+        ? row.status
+        : row.status === "paused"
+          ? "inactive"
+          : "inactive";
+
+      if (status === "cancelled" || status === "canceled") {
+        const periodEnd = row.access_until ?? row.renewal_date ?? null;
+        const periodEndMs = periodEnd ? new Date(periodEnd).getTime() : 0;
+        status = periodEndMs > 0 && Date.now() <= periodEndMs ? "cancelled" : "expired";
+      }
+
+      return {
+        status,
+        subscriptionId: row.id,
+        prePausePlan: row.pre_pause_plan,
+        prePauseTier: row.pre_pause_tier,
+      };
+    } catch (e) {
+      console.log("[AuthProvider] fetchSubscriptionAccess exception:", e);
+      return { status: "missing" };
+    }
+  }, []);
+
+  const enforceSubscriptionAccessAfterLogin = useCallback(async (userId: string): Promise<void> => {
+    const access = await fetchSubscriptionAccess(userId);
+    console.log("[AuthProvider] enforceSubscriptionAccessAfterLogin", access.status);
+
+    if (access.status === "active" || access.status === "trial" || access.status === "cancelled" || access.status === "canceled") {
+      return;
+    }
+
+    console.log("[AuthProvider] User requires subscription before app access; keeping Supabase session active:", access.status);
+    router.replace("/(auth)/subscription-gate");
+    return;
+  }, [fetchSubscriptionAccess, router]);
+
+  const fetchProfileFromSupabase = useCallback(async (userId: string): Promise<Partial<UserProfile> | null> => {
+    try {
+      console.log("[AuthProvider] fetchProfileFromSupabase for", userId);
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", userId)
+        .single();
+
+      if (error) {
+        console.log("[AuthProvider] fetchProfileFromSupabase error:", error.message);
+        return null;
+      }
+
+      if (data) {
+        console.log("[AuthProvider] fetchProfileFromSupabase success, got profile from Supabase");
+        return supabaseRowToProfile(data as Record<string, unknown>);
+      }
+    } catch (e) {
+      console.log("[AuthProvider] fetchProfileFromSupabase exception:", e);
+    }
+    return null;
+  }, []);
+
+  const buildProfileFromSession = useCallback(
+    (sess: Session, existingProfile: UserProfile | null, version?: AppVersionType): UserProfile => {
+      const supabaseUser = sess.user;
+      const email = supabaseUser.email ?? "";
+      const ver = version ?? existingProfile?.registeredVersion ?? "college";
+      return {
+        userId: supabaseUser.id,
+        email,
+        displayName: existingProfile?.displayName ?? supabaseUser.user_metadata?.display_name ?? email.split("@")[0] ?? "User",
+        role: existingProfile?.role ?? getRoleForVersion(ver),
+        registeredVersion: ver,
+
+        avatarUrl: existingProfile?.avatarUrl,
+        firstName: existingProfile?.firstName,
+        lastName: existingProfile?.lastName,
+        collegeName: existingProfile?.collegeName,
+        major: existingProfile?.major,
+        gradYear: existingProfile?.gradYear,
+        timezone: existingProfile?.timezone,
+        gradeLevel: existingProfile?.gradeLevel,
+        childAge: existingProfile?.childAge,
+        parentName: existingProfile?.parentName,
+        age: existingProfile?.age,
+        extracurriculars: existingProfile?.extracurriculars,
+        parentEmail: existingProfile?.parentEmail,
+        parentalConsent: existingProfile?.parentalConsent,
+        parentEmailVerified: existingProfile?.parentEmailVerified,
+        dateOfBirth: existingProfile?.dateOfBirth,
+        employer: existingProfile?.employer,
+        position: existingProfile?.position,
+        yearsActive: existingProfile?.yearsActive,
+        enterpriseId: existingProfile?.enterpriseId,
+        classification: existingProfile?.classification,
+        degreeType: existingProfile?.degreeType,
+        minor: existingProfile?.minor,
+        currentGPA: existingProfile?.currentGPA,
+        careerLevel: existingProfile?.careerLevel,
+        workArrangement: existingProfile?.workArrangement,
+        gradeLevelOverride: existingProfile?.gradeLevelOverride,
+      };
+    },
+    [],
+  );
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const initAuth = async () => {
+      try {
+        const currentSession = await getSafeSession();
+        console.log("[AuthProvider] initial session:", currentSession?.user?.email ?? "none");
+
+        if (!isMounted) return;
+
+        if (currentSession) {
+          setSession(currentSession);
+          const supabaseProfile = await fetchProfileFromSupabase(currentSession.user.id);
+          const storedProfile = await loadProfile();
+          const mergedExisting = supabaseProfile
+            ? { ...storedProfile, ...supabaseProfile } as UserProfile
+            : storedProfile;
+          const profile = buildProfileFromSession(currentSession, mergedExisting);
+          setUser(profile);
+          await persistProfile(profile);
+        } else {
+          setSession(null);
+          setUser(null);
+        }
+      } catch (e) {
+        console.log("[AuthProvider] init error", e);
+        if (isInvalidRefreshTokenError(e)) {
+          console.log("[AuthProvider] Invalid refresh token during init, clearing session");
+          await clearStoredAuthSession("Invalid refresh token during init");
+          if (isMounted) {
+            setUser(null);
+            setSession(null);
+          }
+        }
+      } finally {
+        if (isMounted) setIsHydrated(true);
+      }
+    };
+
+    void initAuth();
+
+    const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange(
+      (event: AuthChangeEvent, newSession: Session | null) => {
+        console.log("[AuthProvider] auth state change:", event, newSession?.user?.email);
+        if (!isMounted) return;
+
+        setSession(newSession);
+
+        if ((event === "TOKEN_REFRESHED" && !newSession) || (event === "SIGNED_OUT")) {
+          const reason = event === "TOKEN_REFRESHED"
+            ? "TOKEN_REFRESHED with null session"
+            : "SIGNED_OUT event received";
+          console.log("[AuthProvider]", reason, "— clearing auth state");
+          setTimeout(() => {
+            void (async () => {
+              if (!isMounted) return;
+              await handleRefreshTokenRecovery(reason);
+              setUser(null);
+              setSession(null);
+              await AsyncStorage.removeItem(PROFILE_STORAGE_KEY);
+            })();
+          }, 0);
+          return;
+        }
+
+        setTimeout(() => {
+          void (async () => {
+            if (!isMounted) return;
+
+            if (newSession) {
+              try {
+                const supabaseProfile = await fetchProfileFromSupabase(newSession.user.id);
+                const storedProfile = await loadProfile();
+                const mergedExisting = supabaseProfile
+                  ? { ...storedProfile, ...supabaseProfile } as UserProfile
+                  : storedProfile;
+                const profile = buildProfileFromSession(newSession, mergedExisting);
+                if (!isMounted) return;
+                setUser(profile);
+                await persistProfile(profile);
+              } catch (profileErr) {
+                console.log("[AuthProvider] onAuthStateChange profile fetch error:", profileErr);
+                if (isInvalidRefreshTokenError(profileErr)) {
+                  console.log("[AuthProvider] Invalid refresh token during profile fetch, clearing session");
+                  await handleRefreshTokenRecovery("Invalid refresh token in onAuthStateChange profile fetch");
+                  if (!isMounted) return;
+                  setUser(null);
+                  setSession(null);
+                  await AsyncStorage.removeItem(PROFILE_STORAGE_KEY);
+                }
+              }
+            }
+          })();
+        }, 0);
+      },
+    );
+
+    return () => {
+      isMounted = false;
+      authSub.unsubscribe();
+    };
+  }, [buildProfileFromSession, fetchProfileFromSupabase, loadProfile, persistProfile]);
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    const inAuthGroup = segments?.[0] === "(auth)";
+
+    if (!user && !inAuthGroup) {
+      console.log("[AuthProvider] redirect -> /(auth)/welcome");
+      router.replace("/(auth)/welcome");
+      return;
+    }
+
+    if (user && inAuthGroup) {
+      const needsParentVerification =
+        user.registeredVersion === "school" &&
+        user.age &&
+        parseInt(user.age, 10) < 13 &&
+        !user.parentEmailVerified;
+
+      const isOnParentVerify = segments?.[1] === "parent-verify";
+      const isOnSubscriptionGate = (segments?.[1] as string) === "subscription-gate";
+      const isOnOnboardingSample = (segments?.[1] as string) === "onboarding-sample";
+      if (isOnSubscriptionGate || isOnOnboardingSample) {
+        return;
+      }
+
+      if (needsParentVerification && !isOnParentVerify) {
+        console.log("[AuthProvider] redirect -> /(auth)/parent-verify");
+        router.replace("/(auth)/parent-verify");
+        return;
+      }
+
+      if (needsParentVerification && isOnParentVerify) {
+        return;
+      }
+
+      console.log("[AuthProvider] redirect -> /");
+      router.replace("/");
+    }
+
+    if (user && !inAuthGroup) {
+      if (isSchoolAgeExpired(user)) {
+        console.log("[AuthProvider] School age user exceeded max age, will sign out");
+        Alert.alert(
+          "Account Access Expired",
+          `Your age now exceeds the maximum allowable age (${SCHOOL_AGE_MAX}) for the School Age Edition. Your access and subscription have been disabled. Please contact support or register for the College Years or Careers edition.`,
+          [{
+            text: "OK",
+            onPress: async () => {
+              await safeSignOut("school-age access expired");
+              setUser(null);
+              setSession(null);
+              await AsyncStorage.removeItem(PROFILE_STORAGE_KEY);
+            },
+          }]
+        );
+        return;
+      }
+
+      const needsParentVerification =
+        user.registeredVersion === "school" &&
+        user.age &&
+        parseInt(user.age, 10) < 13 &&
+        !user.parentEmailVerified;
+
+      if (needsParentVerification) {
+        console.log("[AuthProvider] redirect -> /(auth)/parent-verify (needs verification)");
+        router.replace("/(auth)/parent-verify");
+        return;
+      }
+    }
+  }, [isHydrated, router, segments, user]);
+
+  const signInWithEmailPassword = useCallback(
+    async ({ email, password, version }: { email: string; password: string; version: AppVersionType }): Promise<void> => {
+      console.log("[AuthProvider] signInWithEmailPassword", { email, version });
+      if (!email || !password) {
+        throw new Error("Email and password are required.");
+      }
+
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) {
+        console.log("[AuthProvider] sign in error:", error.message);
+        throw new Error(error.message);
+      }
+
+      if (data.session) {
+        const supabaseProfile = await fetchProfileFromSupabase(data.session.user.id);
+        const storedProfile = await loadProfile();
+        const mergedExisting = supabaseProfile
+          ? { ...storedProfile, ...supabaseProfile } as UserProfile
+          : storedProfile;
+
+        const registeredVersion = mergedExisting?.registeredVersion ?? version;
+        console.log("[AuthProvider] User registeredVersion:", registeredVersion, "Attempting version:", version);
+
+        if (registeredVersion !== version) {
+          console.log("[AuthProvider] Version mismatch: user registered for", registeredVersion, "but trying to access", version);
+          await safeSignOut("sign-in blocked by edition mismatch");
+          const versionLabels: Record<AppVersionType, string> = {
+            school: "School Age",
+            college: "College Years",
+            careers: "Careers",
+          };
+          throw new Error(
+            `This account is registered for the ${versionLabels[registeredVersion]} edition. Please select the ${versionLabels[registeredVersion]} edition to sign in, or create a new account for ${versionLabels[version]}.`
+          );
+        }
+
+        if (registeredVersion === "school" && mergedExisting?.dateOfBirth) {
+          const currentAge = calculateAgeFromDOB(mergedExisting.dateOfBirth);
+          if (currentAge > SCHOOL_AGE_MAX) {
+            console.log("[AuthProvider] School age user exceeded max age at login, age:", currentAge);
+            await safeSignOut("sign-in blocked by school-age max age");
+            throw new Error(
+              `Your age (${currentAge}) now exceeds the maximum allowable age (${SCHOOL_AGE_MAX}) for the School Age Edition. Your access has been disabled. Please register for the College Years or Careers edition.`
+            );
+          }
+        }
+
+        const profile = buildProfileFromSession(data.session, mergedExisting, version);
+        setUser(profile);
+        await persistProfile(profile);
+        await enforceSubscriptionAccessAfterLogin(data.session.user.id);
+      }
+    },
+    [buildProfileFromSession, enforceSubscriptionAccessAfterLogin, fetchProfileFromSupabase, loadProfile, persistProfile],
+  );
+
+  const signUpWithEmailPassword = useCallback(
+    async ({ email, password, version }: { email: string; password: string; version: AppVersionType }): Promise<Session | null> => {
+      console.log("[AuthProvider] signUpWithEmailPassword", { email, version });
+      if (!email || !password) {
+        throw new Error("Email and password are required.");
+      }
+
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            display_name: email.split("@")[0] ?? "User",
+            registered_version: version,
+          },
+        },
+      });
+
+      if (error) {
+        console.log("[AuthProvider] sign up error:", error.message);
+        throw new Error(error.message);
+      }
+
+      const resolvedSession = data.session ?? await getSafeSession();
+      console.log("[AuthProvider] signUpWithEmailPassword session check", {
+        hasSession: Boolean(resolvedSession),
+        hasAccessToken: Boolean(resolvedSession?.access_token),
+        userId: data.user?.id ?? resolvedSession?.user?.id ?? null,
+      });
+
+      const role = getRoleForVersion(version);
+      const newProfile: UserProfile = {
+        userId: data.user?.id ?? resolvedSession?.user?.id ?? "",
+        email,
+        displayName: email.split("@")[0] ?? "User",
+        role,
+        registeredVersion: version,
+      };
+
+      if (!newProfile.userId) {
+        throw new Error("Account created, but no authenticated session was established. Please try again.");
+      }
+
+      setUser(newProfile);
+      await persistProfile(newProfile);
+
+      if (resolvedSession) {
+        setSession(resolvedSession);
+      } else if (data.user) {
+        console.log("[AuthProvider] Signup successful but session is still missing after getSafeSession");
+      }
+
+      return resolvedSession ?? null;
+    },
+    [persistProfile],
+  );
+
+  const sendMagicLink = useCallback(async ({ email }: { email: string }) => {
+    console.log("[AuthProvider] sendMagicLink", { email });
+    if (!email) throw new Error("Email is required.");
+
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+    });
+
+    if (error) {
+      console.log("[AuthProvider] magic link error:", error.message);
+      throw new Error(error.message);
+    }
+  }, []);
+
+  const signOut = useCallback(async () => {
+    console.log("[AuthProvider] signOut");
+    await safeSignOut("manual sign out");
+    setUser(null);
+    setSession(null);
+    await AsyncStorage.removeItem(PROFILE_STORAGE_KEY);
+  }, []);
+
+  const restoreUserFromCurrentSession = useCallback(async (): Promise<UserProfile | null> => {
+    console.log("[AuthProvider] restoreUserFromCurrentSession called");
+    const currentSession = await getSafeSession();
+    if (!currentSession) {
+      console.log("[AuthProvider] restoreUserFromCurrentSession: no active session");
+      return null;
+    }
+
+    const supabaseProfile = await fetchProfileFromSupabase(currentSession.user.id);
+    const storedProfile = await loadProfile();
+    const mergedExisting = supabaseProfile
+      ? { ...storedProfile, ...supabaseProfile } as UserProfile
+      : storedProfile;
+    const profile = buildProfileFromSession(currentSession, mergedExisting);
+    setSession(currentSession);
+    setUser(profile);
+    await persistProfile(profile);
+    console.log("[AuthProvider] restoreUserFromCurrentSession: restored user", profile.userId);
+    return profile;
+  }, [buildProfileFromSession, fetchProfileFromSupabase, loadProfile, persistProfile]);
+
+  const updateProfile = useCallback(
+    async (patch: Partial<UserProfile>) => {
+      setUser((prev) => {
+        const next = prev ? { ...prev, ...patch } : null;
+        void persistProfile(next);
+        return next;
+      });
+    },
+    [persistProfile],
+  );
+
+  const parentVerificationRequestTimestampsRef = useRef<Map<string, number>>(new Map());
+  const parentVerificationInFlightRef = useRef<Set<string>>(new Set());
+
+  const sendParentVerificationOtp = useCallback(async (parentEmail: string) => {
+    const normalizedParentEmail = parentEmail.trim().toLowerCase();
+    const now = Date.now();
+    const lastRequestAt = parentVerificationRequestTimestampsRef.current.get(normalizedParentEmail) ?? 0;
+    const isDuplicateTap = now - lastRequestAt < PARENT_VERIFICATION_DEBOUNCE_MS;
+    const isInFlight = parentVerificationInFlightRef.current.has(normalizedParentEmail);
+    const currentSession = session ?? await getSafeSession();
+    const authenticatedUserId = user?.userId ?? currentSession?.user?.id ?? null;
+    const rawSessionDisplayName = currentSession?.user?.user_metadata?.display_name;
+    const fallbackDisplayName = typeof rawSessionDisplayName === "string" && rawSessionDisplayName.trim().length > 0
+      ? rawSessionDisplayName
+      : undefined;
+
+    console.log("[AuthProvider] sendParentVerificationOtp called", {
+      parentEmail: normalizedParentEmail,
+      userId: user?.userId ?? null,
+      authenticatedUserId,
+      isDuplicateTap,
+      isInFlight,
+      msSinceLastRequest: lastRequestAt > 0 ? now - lastRequestAt : null,
+      sessionUserId: currentSession?.user?.id ?? null,
+      hasAccessToken: Boolean(currentSession?.access_token),
+    });
+
+    if (currentSession && currentSession !== session) {
+      setSession(currentSession);
+    }
+
+    if (!currentSession?.access_token || !authenticatedUserId) {
+      console.log("[AuthProvider] sendParentVerificationOtp blocked: missing authenticated session", {
+        hasSession: Boolean(currentSession),
+        hasAccessToken: Boolean(currentSession?.access_token),
+        sessionUserId: currentSession?.user?.id ?? null,
+        profileUserId: user?.userId ?? null,
+        authenticatedUserId,
+      });
+      throw new Error("User not authenticated. Please try again.");
+    }
+
+    if (isInFlight) {
+      console.log("[AuthProvider] sendParentVerificationOtp skipped: request already in flight for", normalizedParentEmail);
+      return;
+    }
+
+    if (isDuplicateTap) {
+      console.log("[AuthProvider] sendParentVerificationOtp skipped: duplicate request within debounce window for", normalizedParentEmail);
+      return;
+    }
+
+    parentVerificationRequestTimestampsRef.current.set(normalizedParentEmail, now);
+    parentVerificationInFlightRef.current.add(normalizedParentEmail);
+
+    try {
+      console.log("[AuthProvider] sendParentVerificationOtp sending single request to backend for", normalizedParentEmail);
+      await trpcClient.verification.sendCode.mutate({
+        parentEmail: normalizedParentEmail,
+        childUserId: authenticatedUserId,
+        childName: user?.displayName ?? fallbackDisplayName,
+      });
+      console.log("[AuthProvider] sendParentVerificationOtp success: exactly one request sent for", normalizedParentEmail);
+    } catch (e) {
+      console.log("[AuthProvider] sendParentVerificationOtp error:", e);
+      const msg = e instanceof Error ? e.message : "Failed to send verification email.";
+      throw new Error(msg);
+    } finally {
+      parentVerificationInFlightRef.current.delete(normalizedParentEmail);
+    }
+  }, [session, user?.userId, user?.displayName]);
+
+  const verifyParentOtp = useCallback(async (parentEmail: string, code: string) => {
+    console.log("[AuthProvider] verifyParentOtp for:", parentEmail);
+    const currentSession = session ?? await getSafeSession();
+    const authenticatedUserId = user?.userId ?? currentSession?.user?.id ?? null;
+
+    console.log("[AuthProvider] verifyParentOtp session check", {
+      profileUserId: user?.userId ?? null,
+      sessionUserId: currentSession?.user?.id ?? null,
+      authenticatedUserId,
+      hasAccessToken: Boolean(currentSession?.access_token),
+    });
+
+    if (currentSession && currentSession !== session) {
+      setSession(currentSession);
+    }
+
+    if (!authenticatedUserId) {
+      throw new Error("No authenticated user. Please sign in again.");
+    }
+
+    try {
+      await trpcClient.verification.verifyCode.mutate({
+        parentEmail,
+        code,
+        childUserId: authenticatedUserId,
+      });
+
+      console.log("[AuthProvider] verifyParentOtp: verified successfully");
+
+      if (user) {
+        const updatedUser = { ...user, parentEmailVerified: true, parentalConsent: true };
+        setUser(updatedUser);
+        await persistProfile(updatedUser);
+        console.log("[AuthProvider] verifyParentOtp: local state updated");
+      } else {
+        console.log("[AuthProvider] verifyParentOtp: verification succeeded before user profile hydrated");
+      }
+    } catch (e) {
+      console.log("[AuthProvider] verifyParentOtp error:", e);
+      const msg = e instanceof Error ? e.message : "Verification failed.";
+      throw new Error(msg);
+    }
+  }, [persistProfile, session, user]);
+
+  const upsertProfileToSupabase = useCallback(async (profile: UserProfile): Promise<void> => {
+    try {
+      const row = profileToSupabaseRow(profile);
+      const avatarUrl = row.avatar_url;
+      const rowSummary = {
+        ...row,
+        avatar_url: typeof avatarUrl === "string" ? `[string length ${avatarUrl.length}]` : avatarUrl,
+      };
+      console.log("[AuthProvider] upsertProfileToSupabase: upserting profile for", profile.userId);
+      console.log("[AuthProvider] upsertProfileToSupabase: edition =", profile.registeredVersion);
+      console.log("[AuthProvider] upsertProfileToSupabase: row data =", JSON.stringify(rowSummary));
+      const { error } = await supabase
+        .from("profiles")
+        .upsert(row, { onConflict: "id" });
+
+      if (error) {
+        console.log("[AuthProvider] upsertProfileToSupabase error:", error.message, error.details, error.hint);
+        throw new Error(error.message);
+      }
+
+      console.log("[AuthProvider] upsertProfileToSupabase: success for edition", profile.registeredVersion);
+    } catch (e) {
+      console.log("[AuthProvider] upsertProfileToSupabase exception:", e);
+      throw e;
+    }
+  }, []);
+
+  const saveProfilePatchToSupabase = useCallback(async (patch: Partial<UserProfile>) => {
+    if (!user) {
+      console.log("[AuthProvider] saveProfilePatchToSupabase: no user to save");
+      throw new Error("No authenticated user. Please sign in again.");
+    }
+
+    const previousUser: UserProfile = user;
+    const nextUser: UserProfile = { ...previousUser, ...patch };
+
+    setUser(nextUser);
+    await persistProfile(nextUser);
+
+    try {
+      await upsertProfileToSupabase(nextUser);
+    } catch (error) {
+      setUser(previousUser);
+      await persistProfile(previousUser);
+      throw error;
+    }
+  }, [persistProfile, upsertProfileToSupabase, user]);
+
+  const saveProfileToSupabase = useCallback(async () => {
+    const currentUser = user;
+    if (!currentUser) {
+      console.log("[AuthProvider] saveProfileToSupabase: no user to save");
+      return;
+    }
+
+    await upsertProfileToSupabase(currentUser);
+  }, [upsertProfileToSupabase, user]);
+
+  return useMemo(
+    () => ({
+      user,
+      session,
+      isHydrated,
+      signInWithEmailPassword,
+      signUpWithEmailPassword,
+      sendMagicLink,
+      signOut,
+      updateProfile,
+      saveProfilePatchToSupabase,
+      saveProfileToSupabase,
+      getRoleForVersion,
+      sendParentVerificationOtp,
+      verifyParentOtp,
+      restoreUserFromCurrentSession,
+    }),
+    [
+      isHydrated,
+      sendMagicLink,
+      saveProfilePatchToSupabase,
+      saveProfileToSupabase,
+      sendParentVerificationOtp,
+      restoreUserFromCurrentSession,
+      session,
+      signInWithEmailPassword,
+      signOut,
+      signUpWithEmailPassword,
+      updateProfile,
+      user,
+      verifyParentOtp,
+    ],
+  );
+});
