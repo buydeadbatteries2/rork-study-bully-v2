@@ -25,7 +25,7 @@ import { useData, GradeLevel as DataGradeLevel, formatEditionPlanLabel, BannerAd
 import { useRevenueCat } from "@/providers/RevenueCatProvider";
 import { useBullyBucks } from "@/providers/BullyBucksProvider";
 import { BuyBullyBucksCard, type BuyBullyBucksCardHandle } from "@/components/BuyBullyBucksCard";
-import { BULLY_BUCKS_PRICES } from "@/constants/bullyBucks";
+import { BULLY_BUCKS_PRICES, getAdBullyBucksPricePerDay } from "@/constants/bullyBucks";
 import { useTheme } from "@/providers/ThemeProvider";
 import { useButtonSound } from "@/hooks/useButtonSound";
 import { moderateText } from "@/lib/ai";
@@ -52,8 +52,6 @@ const CAREER_LEVELS: CareerLevel[] = ["Entry", "Mid", "Senior"];
 const WORK_ARRANGEMENTS: WorkArrangement[] = ["Remote", "On-Site", "Hybrid"];
 
 const MAX_ADS_PER_DAY = 20;
-const AD_PRICE_PER_DAY = 2.99;
-const AD_PRICE_PER_DAY_SCHOOL = 1.99;
 const MAX_DAYS_PER_PURCHASE = 5;
 
 function getAdRevenueCatLookupIds(
@@ -555,10 +553,13 @@ export default function ProfileScreen() {
     return getMonthDays(calendarYear, calendarMonth);
   }, [calendarYear, calendarMonth]);
 
-  const totalPrice = useMemo(() => {
-    const pricePerDay = user?.registeredVersion === "school" ? AD_PRICE_PER_DAY_SCHOOL : AD_PRICE_PER_DAY;
-    return (selectedDates.length * pricePerDay).toFixed(2);
-  }, [selectedDates.length, user?.registeredVersion]);
+  const adBullyBucksPricePerDay = useMemo(() => {
+    return getAdBullyBucksPricePerDay(user?.registeredVersion);
+  }, [user?.registeredVersion]);
+
+  const adBullyBucksTotalCost = useMemo(() => {
+    return selectedDates.length * adBullyBucksPricePerDay;
+  }, [adBullyBucksPricePerDay, selectedDates.length]);
 
   const onSelectPlan = useCallback(async (tier: "starter" | "pro" | "pro_annual") => {
     try {
@@ -900,7 +901,7 @@ export default function ProfileScreen() {
       }
     }
 
-    const totalCost = isUsingFreeAd ? 0 : selectedDates.length * BULLY_BUCKS_PRICES.ad_per_day;
+    const totalCost = isUsingFreeAd ? 0 : adBullyBucksTotalCost;
     if (!isUsingFreeAd && bullyBucksBalance < totalCost) {
       Alert.alert(
         "Not enough Bully Bucks",
@@ -966,7 +967,7 @@ export default function ProfileScreen() {
           userProfileImage: (registeredVersion === "school" || registeredVersion === "college" || registeredVersion === "careers") ? user?.avatarUrl : undefined,
           userName: (registeredVersion === "school" || registeredVersion === "college" || registeredVersion === "careers") ? user?.displayName : undefined,
           parentApprovalName: registeredVersion === "school" ? (user?.parentName ?? "") : undefined,
-          pricePerDay: isUsingFreeAd ? 0 : BULLY_BUCKS_PRICES.ad_per_day,
+          pricePerDay: isUsingFreeAd ? 0 : adBullyBucksPricePerDay,
           isFreeReward: isUsingFreeAd,
         });
         completedCount += 1;
@@ -1032,7 +1033,7 @@ export default function ProfileScreen() {
     } finally {
       setIsPurchasing(false);
     }
-  }, [selectedDates, adImageUri, adLinkUrl, user?.userId, user?.registeredVersion, user?.avatarUrl, user?.displayName, user?.gradeLevel, user?.parentName, addBannerAd, adTargetGradeLevel, adAchievementText, adultApproval, isUsingFreeAd, registeredVersion, bullyBucksBalance, spendBullyBucks, creditBullyBucks, refetchBullyBucks, addTransaction]);
+  }, [selectedDates, adImageUri, adLinkUrl, user?.userId, user?.registeredVersion, user?.avatarUrl, user?.displayName, user?.gradeLevel, user?.parentName, addBannerAd, adTargetGradeLevel, adAchievementText, adultApproval, isUsingFreeAd, registeredVersion, bullyBucksBalance, spendBullyBucks, creditBullyBucks, refetchBullyBucks, addTransaction, adBullyBucksPricePerDay, adBullyBucksTotalCost]);
 
   const handlePrevMonth = useCallback(() => {
     setCalendarMonth((m) => {
@@ -1825,7 +1826,7 @@ export default function ProfileScreen() {
 
           <View style={styles.adPriceRow}>
             <Text style={[styles.adPrice, { color: theme.text }]}>
-              {user?.registeredVersion === "school" ? "$1.99" : "$2.99"}
+              {adBullyBucksPricePerDay} Bully Bucks
             </Text>
             <Text style={[styles.adPriceLabel, { color: theme.muted }]}>/day (up to 5 days)</Text>
           </View>
@@ -2191,7 +2192,7 @@ export default function ProfileScreen() {
                   </View>
                   <View style={styles.priceRow}>
                     <Text style={[styles.priceLabel, { color: theme.muted }]}>Price per day</Text>
-                    <Text style={[styles.priceValue, { color: theme.text }]}>{BULLY_BUCKS_PRICES.ad_per_day} Bully Bucks</Text>
+                    <Text style={[styles.priceValue, { color: theme.text }]}>{adBullyBucksPricePerDay} Bully Bucks</Text>
                   </View>
                   <View style={styles.priceRow}>
                     <Text style={[styles.priceLabel, { color: theme.muted }]}>Your balance</Text>
@@ -2199,7 +2200,7 @@ export default function ProfileScreen() {
                   </View>
                   <View style={[styles.priceRow, styles.priceTotalRow, { borderTopColor: theme.border }]}>
                     <Text style={[styles.priceTotalLabel, { color: theme.text }]}>Total</Text>
-                    <Text style={[styles.priceTotalValue, { color: theme.accent }]}>{selectedDates.length * BULLY_BUCKS_PRICES.ad_per_day} Bully Bucks</Text>
+                    <Text style={[styles.priceTotalValue, { color: theme.accent }]}>{adBullyBucksTotalCost} Bully Bucks</Text>
                   </View>
                 </View>
               )}
@@ -2228,7 +2229,7 @@ export default function ProfileScreen() {
                 ) : (
                   <>
                     <CreditCard color="#FFFFFF" size={18} />
-                    <Text style={styles.purchaseBtnText}>Spend {selectedDates.length * BULLY_BUCKS_PRICES.ad_per_day} Bully Bucks</Text>
+                    <Text style={styles.purchaseBtnText}>Spend {adBullyBucksTotalCost} Bully Bucks</Text>
                   </>
                 )}
               </TouchableOpacity>

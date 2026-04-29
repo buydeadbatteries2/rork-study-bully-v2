@@ -3,12 +3,19 @@ import { Platform } from "react-native";
 export type BullyBucksPackKey = "pack_5" | "pack_20" | "pack_50";
 
 export const BULLY_BUCKS_PRICES = {
-  ad_per_day: 5,
+  ad_per_day_school: 5,
+  ad_per_day_college_careers: 7,
   battle_entry: 1,
   battle_win_reward: 1,
   ad_purchase_gift: 1,
   character_unlock: 15,
 } as const;
+
+export type BullyBucksAdEdition = "school" | "college" | "careers" | null | undefined;
+
+export function getAdBullyBucksPricePerDay(edition: BullyBucksAdEdition): number {
+  return edition === "school" ? BULLY_BUCKS_PRICES.ad_per_day_school : BULLY_BUCKS_PRICES.ad_per_day_college_careers;
+}
 
 export const BULLY_BUCKS_TAGLINE =
   "Bully Bucks unlock boosts, features, ads, and more.";
