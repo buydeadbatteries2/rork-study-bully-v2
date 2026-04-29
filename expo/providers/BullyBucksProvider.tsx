@@ -70,18 +70,41 @@ export const [BullyBucksProvider, useBullyBucks] = createContextHook(() => {
     staleTime: 1000 * 60,
   });
 
+  const fetchWalletBalance = useCallback(async (): Promise<number> => {
+    if (!userId) return 0;
+    const { data, error } = await supabase
+      .from("bully_bucks_wallets")
+      .select("balance")
+      .eq("user_id", userId)
+      .single();
+    if (error) {
+      console.log("[BullyBucks] fetchWalletBalance error", error.message);
+      throw new Error(error.message);
+    }
+    const bal = typeof data?.balance === "number" ? data.balance : Number(data?.balance ?? 0);
+    console.log("[BullyBucks] fetchWalletBalance ->", bal);
+    return bal;
+  }, [userId]);
+
   const refetchBalance = useCallback(async (): Promise<number> => {
     if (!userId) {
       console.log("[BullyBucks] refetchBalance: no userId, skipping");
       return queryClient.getQueryData<number>(["bullyBucks", "balance", userId]) ?? 0;
     }
-    await queryClient.invalidateQueries({ queryKey: ["bullyBucks", "balance", userId] });
-    const result = await balanceQuery.refetch();
-    const freshBalance = typeof result.data === "number" ? result.data : Number(result.data ?? 0);
-    queryClient.setQueryData(["bullyBucks", "balance", userId], freshBalance);
-    console.log("[BullyBucks] refreshed balance", freshBalance);
-    return freshBalance;
-  }, [balanceQuery, queryClient, userId]);
+    try {
+      const freshBalance = await fetchWalletBalance();
+      queryClient.setQueryData(["bullyBucks", "balance", userId], freshBalance);
+      console.log("[BullyBucks] refreshed balance", freshBalance);
+      return freshBalance;
+    } catch (e) {
+      console.log("[BullyBucks] refetchBalance failed, falling back to RPC", e);
+      await queryClient.invalidateQueries({ queryKey: ["bullyBucks", "balance", userId] });
+      const result = await balanceQuery.refetch();
+      const freshBalance = typeof result.data === "number" ? result.data : Number(result.data ?? 0);
+      queryClient.setQueryData(["bullyBucks", "balance", userId], freshBalance);
+      return freshBalance;
+    }
+  }, [balanceQuery, queryClient, userId, fetchWalletBalance]);
 
   const creditMutation = useMutation({
     mutationFn: async (args: CreditArgs) => {
@@ -179,31 +202,71 @@ export const [BullyBucksProvider, useBullyBucks] = createContextHook(() => {
       const txId = `bb_${productId}_${userId ?? "anon"}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
       console.log("[BullyBucks] purchasePack fresh txId", txId, "amount", amount);
       processedTransactionsRef.current.add(txId);
+
       try {
-        const balanceFromRpc = await creditMutation.mutateAsync({
-          amount,
-          reason: "revenuecat_purchase",
-          source: productId,
-          idempotencyKey: txId,
+        const { error: rpcError } = await supabase.rpc("credit_bully_bucks", {
+          p_amount: amount,
+          p_idempotency_key: txId,
+          p_reason: "purchase",
+          p_source: "iap",
         });
-        console.log("[BullyBucks] purchasePack credit returned", balanceFromRpc);
-        const refreshed = await refetchBalance();
-        const finalBalance = Math.max(balanceFromRpc, refreshed);
-        queryClient.setQueryData(["bullyBucks", "balance", userId], finalBalance);
-        return { creditedAmount: amount, balance: finalBalance };
+        if (rpcError) {
+          console.log("[BullyBucks] credit_bully_bucks RPC error", rpcError.message);
+          throw new Error("Purchase failed. Please try again.");
+        }
       } catch (e) {
         processedTransactionsRef.current.delete(txId);
-        console.log("[BullyBucks] purchase credit failed", e);
-        const currentBalance = await refetchBalance();
-        throw e instanceof Error ? e : new Error(`Purchase completed, but balance refresh failed. Current balance: ${currentBalance}`);
+        if (e instanceof Error && e.message === "Purchase failed. Please try again.") throw e;
+        console.log("[BullyBucks] credit RPC threw", e);
+        throw new Error("Purchase failed. Please try again.");
       }
+
+      let finalBalance: number;
+      try {
+        finalBalance = await fetchWalletBalance();
+      } catch (e) {
+        console.log("[BullyBucks] balance fetch failed", e);
+        throw new Error("Balance update failed. Please refresh.");
+      }
+
+      queryClient.setQueryData(["bullyBucks", "balance", userId], finalBalance);
+      void queryClient.invalidateQueries({ queryKey: ["bullyBucks", "balance", userId] });
+      return { creditedAmount: amount, balance: finalBalance };
     },
-    [purchaseProduct, creditMutation, refetchBalance, queryClient, userId],
+    [purchaseProduct, fetchWalletBalance, queryClient, userId],
   );
 
   useEffect(() => {
     if (!userId || !customerInfo) return;
   }, [userId, customerInfo]);
+
+  useEffect(() => {
+    if (!userId) return;
+    console.log("[BullyBucks] subscribing to wallet realtime updates", userId);
+    const channel = supabase
+      .channel(`bully_bucks_wallets:${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "bully_bucks_wallets",
+          filter: `user_id=eq.${userId}`,
+        },
+        (payload) => {
+          const newRow = payload.new as { balance?: number } | null;
+          if (newRow && typeof newRow.balance === "number") {
+            console.log("[BullyBucks] realtime balance update", newRow.balance);
+            queryClient.setQueryData(["bullyBucks", "balance", userId], newRow.balance);
+          }
+        },
+      )
+      .subscribe();
+    return () => {
+      console.log("[BullyBucks] unsubscribing wallet realtime");
+      void supabase.removeChannel(channel);
+    };
+  }, [userId, queryClient]);
 
   const isCharacterUnlocked = useCallback(
     (characterId: string): boolean => {

@@ -36,25 +36,30 @@ export const BuyBullyBucksCard = forwardRef<BuyBullyBucksCardHandle>((_props, re
     try {
       console.log("[BuyBullyBucksCard] Buying", pack.label, pack.productId);
       const result = await purchasePack(key);
-      await refetchBalance();
       try {
         await addTransaction({
           amountUsd: pack.priceUsd,
           description: `Bully Bucks Purchase — ${pack.label}`,
+          bullyBucks: result.creditedAmount,
         });
       } catch (txnErr) {
         console.log("[BuyBullyBucksCard] addTransaction error", txnErr);
       }
       Alert.alert(
         "Purchase Complete",
-        result.creditedAmount > 0
-          ? `You received ${result.creditedAmount} Bully Bucks. New balance: ${result.balance}.`
-          : `Your balance is up to date: ${result.balance} Bully Bucks.`,
+        `You received ${result.creditedAmount} Bully Bucks. New balance: ${result.balance}.`,
       );
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Please try again.";
-      if (!message.toLowerCase().includes("cancelled") && !message.toLowerCase().includes("user cancelled")) {
-        Alert.alert("Purchase Failed", message);
+      const message = e instanceof Error ? e.message : "Purchase failed. Please try again.";
+      const lower = message.toLowerCase();
+      if (lower.includes("cancelled") || lower.includes("user cancelled")) {
+        return;
+      }
+      Alert.alert("Purchase Failed", message);
+      try {
+        await refetchBalance();
+      } catch (refreshErr) {
+        console.log("[BuyBullyBucksCard] refetch after failure error", refreshErr);
       }
     } finally {
       setPendingKey(null);
