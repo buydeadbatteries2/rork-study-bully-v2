@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, Coins, Sparkles } from "lucide-react-native";
 
 import { useTheme } from "@/providers/ThemeProvider";
 import { useBullyBucks } from "@/providers/BullyBucksProvider";
+import { useData } from "@/providers/DataProvider";
 import {
   BULLY_BUCKS_DISCLAIMER,
   BULLY_BUCKS_PACKS,
@@ -20,6 +21,7 @@ const PACK_KEYS: BullyBucksPackKey[] = ["pack_5", "pack_20", "pack_50"];
 export const BuyBullyBucksCard = forwardRef<BuyBullyBucksCardHandle>((_props, ref) => {
   const { theme } = useTheme();
   const { balance, isLoadingBalance, purchasePack, refetchBalance } = useBullyBucks();
+  const { addTransaction } = useData();
   const [collapsed, setCollapsed] = useState<boolean>(true);
   const [pendingKey, setPendingKey] = useState<BullyBucksPackKey | null>(null);
 
@@ -35,6 +37,14 @@ export const BuyBullyBucksCard = forwardRef<BuyBullyBucksCardHandle>((_props, re
       console.log("[BuyBullyBucksCard] Buying", pack.label, pack.productId);
       const result = await purchasePack(key);
       await refetchBalance();
+      try {
+        await addTransaction({
+          amountUsd: pack.priceUsd,
+          description: `Bully Bucks Purchase — ${pack.label}`,
+        });
+      } catch (txnErr) {
+        console.log("[BuyBullyBucksCard] addTransaction error", txnErr);
+      }
       Alert.alert(
         "Purchase Complete",
         result.creditedAmount > 0
@@ -49,7 +59,7 @@ export const BuyBullyBucksCard = forwardRef<BuyBullyBucksCardHandle>((_props, re
     } finally {
       setPendingKey(null);
     }
-  }, [pendingKey, purchasePack, refetchBalance]);
+  }, [pendingKey, purchasePack, refetchBalance, addTransaction]);
 
   return (
     <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}

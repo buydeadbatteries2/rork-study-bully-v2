@@ -1769,6 +1769,24 @@ export const [DataProvider, useData] = createContextHook(() => {
     [versionSubscriptions, currentUserId, saveTransactionToSupabase],
   );
 
+  const addTransaction = useCallback(
+    async (input: { amountUsd: number; description: string; rcTransactionId?: string }) => {
+      console.log("[DataProvider] addTransaction", input);
+      const newTxn: Transaction = {
+        id: randomId("txn"),
+        amountUsd: input.amountUsd,
+        createdAt: nowISO(),
+        description: input.description,
+      };
+      setTransactions((prev) => [newTxn, ...prev]);
+      if (currentUserId) {
+        await saveTransactionToSupabase(currentUserId, input.amountUsd, input.description, input.rcTransactionId);
+      }
+      return newTxn;
+    },
+    [currentUserId, saveTransactionToSupabase],
+  );
+
   const cancelVersionSubscription = useCallback(
     async (version: AppVersion) => {
       console.log("[DataProvider] cancelVersionSubscription", version);
@@ -1846,6 +1864,8 @@ export const [DataProvider, useData] = createContextHook(() => {
 
     deleteQuiz,
 
+    addTransaction,
+
     hasSelectedPlan,
     setHasSelectedPlan,
   }), [
@@ -1860,6 +1880,6 @@ export const [DataProvider, useData] = createContextHook(() => {
     cancelSubscription, cancelTrial, appVersion, setAppVersion,
     versionSubscriptions, hasVersionAccess, subscribeToVersion,
     cancelVersionSubscription, getVersionSubscription, addReactionToAd,
-    deleteQuiz, hasSelectedPlan,
+    deleteQuiz, hasSelectedPlan, addTransaction,
   ]);
 });

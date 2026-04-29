@@ -33,7 +33,7 @@ function resolveProductId(config: BullyBucksProductConfig): string {
 
 export const BULLY_BUCKS_PACKS: Record<
   BullyBucksPackKey,
-  { amount: number; productId: string; label: string; testId: string; iosId: string }
+  { amount: number; productId: string; label: string; testId: string; iosId: string; priceUsd: number }
 > = {
   pack_5: {
     amount: 5,
@@ -41,6 +41,7 @@ export const BULLY_BUCKS_PACKS: Record<
     testId: "5_bucks_test",
     iosId: "5_bully_bucks",
     productId: resolveProductId({ test: "5_bucks_test", ios: "5_bully_bucks" }),
+    priceUsd: 0.99,
   },
   pack_20: {
     amount: 20,
@@ -48,6 +49,7 @@ export const BULLY_BUCKS_PACKS: Record<
     testId: "20_bucks_test",
     iosId: "20_bully_bucks",
     productId: resolveProductId({ test: "20_bucks_test", ios: "20_bully_bucks" }),
+    priceUsd: 2.99,
   },
   pack_50: {
     amount: 50,
@@ -55,6 +57,7 @@ export const BULLY_BUCKS_PACKS: Record<
     testId: "50_bucks_test",
     iosId: "50_bully_bucks",
     productId: resolveProductId({ test: "50_bucks_test", ios: "50_bully_bucks" }),
+    priceUsd: 4.99,
   },
 };
 
