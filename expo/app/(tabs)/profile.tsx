@@ -881,10 +881,6 @@ export default function ProfileScreen() {
         Alert.alert("Grade Level Required", "Please select your grade level in Profile Details first.");
         return;
       }
-      if (!adultApproval) {
-        Alert.alert("Approval Required", "Please confirm that this purchase is approved by an adult.");
-        return;
-      }
     } else {
       if (!adImageUri) {
         Alert.alert("No Image", "Please upload an image for your ad banner.");
@@ -2083,33 +2079,6 @@ export default function ProfileScreen() {
                     </View>
                   )}
 
-                  {!!user?.parentName && (
-                    <View style={[styles.parentNamePreview, { backgroundColor: theme.tint + "10", borderColor: theme.tint + "30" }]}>
-                      <User color={theme.tint} size={16} />
-                      <View style={styles.parentNamePreviewText}>
-                        <Text style={[styles.parentNameLabel, { color: theme.muted }]}>Parent/Guardian Name on Ad</Text>
-                        <Text style={[styles.parentNameValue, { color: theme.text }]}>
-                          {user.parentName.split(" ")[0]}{user.parentName.split(" ").length > 1 ? ` ${user.parentName.split(" ").slice(-1)[0][0]}.` : ""}
-                        </Text>
-                      </View>
-                    </View>
-                  )}
-
-                  <TouchableOpacity
-                    style={styles.checkboxRow}
-                    onPress={() => setAdultApproval(!adultApproval)}
-                    activeOpacity={0.7}
-                  >
-                    <View style={[
-                      styles.checkbox,
-                      { borderColor: adultApproval ? theme.tint : theme.border, backgroundColor: adultApproval ? theme.tint : "transparent" },
-                    ]}>
-                      {!!adultApproval && <Check color="#FFFFFF" size={14} />}
-                    </View>
-                    <Text style={[styles.checkboxLabel, { color: theme.text }]}>
-                      I confirm that this purchase is approved by an adult/parent/guardian.
-                    </Text>
-                  </TouchableOpacity>
                 </View>
               ) : (
                 <View style={[styles.adSection, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -2223,12 +2192,12 @@ export default function ProfileScreen() {
                   { backgroundColor: (
                     selectedDates.length > 0 && 
                     (user?.registeredVersion === "school" 
-                      ? (adAchievementText.trim().length > 0 && user?.gradeLevel && adultApproval) 
+                      ? (adAchievementText.trim().length > 0 && user?.gradeLevel) 
                       : (adImageUri && adLinkUrl))
                   ) ? (isUsingFreeAd ? "#10B981" : "#EC4899") : theme.surface2 },
                 ]}
                 onPress={handlePurchaseAd}
-                disabled={isPurchasing || selectedDates.length === 0 || (user?.registeredVersion === "school" ? (adAchievementText.trim().length === 0 || !user?.gradeLevel || !adultApproval) : (!adImageUri || !adLinkUrl))}
+                disabled={isPurchasing || selectedDates.length === 0 || (user?.registeredVersion === "school" ? (adAchievementText.trim().length === 0 || !user?.gradeLevel) : (!adImageUri || !adLinkUrl))}
                 activeOpacity={0.8}
               >
                 {isPurchasing ? (
