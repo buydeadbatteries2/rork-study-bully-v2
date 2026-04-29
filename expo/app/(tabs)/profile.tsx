@@ -938,10 +938,11 @@ export default function ProfileScreen() {
         await spendBullyBucks({
           amount: totalCost,
           reason: "ad_purchase",
-          source: reservationId,
-          idempotencyKey: `ad_${reservationId}`,
+          source: "ads",
+          idempotencyKey: reservationId,
         });
         didSpend = true;
+        await refetchBullyBucks();
         try {
           await addTransaction({
             amountUsd: 0,
