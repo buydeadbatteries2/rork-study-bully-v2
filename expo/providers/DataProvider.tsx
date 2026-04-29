@@ -169,6 +169,7 @@ export type Transaction = {
   amountUsd: number;
   createdAt: string;
   description: string;
+  bullyBucks?: number;
 };
 
 export type QuizResult = {
@@ -1770,16 +1771,17 @@ export const [DataProvider, useData] = createContextHook(() => {
   );
 
   const addTransaction = useCallback(
-    async (input: { amountUsd: number; description: string; rcTransactionId?: string }) => {
+    async (input: { amountUsd: number; description: string; rcTransactionId?: string; bullyBucks?: number }) => {
       console.log("[DataProvider] addTransaction", input);
       const newTxn: Transaction = {
         id: randomId("txn"),
         amountUsd: input.amountUsd,
         createdAt: nowISO(),
         description: input.description,
+        bullyBucks: input.bullyBucks,
       };
       setTransactions((prev) => [newTxn, ...prev]);
-      if (currentUserId) {
+      if (currentUserId && input.amountUsd > 0) {
         await saveTransactionToSupabase(currentUserId, input.amountUsd, input.description, input.rcTransactionId);
       }
       return newTxn;

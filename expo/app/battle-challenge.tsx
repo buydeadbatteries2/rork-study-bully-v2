@@ -68,7 +68,7 @@ function getStatusMeta(battle: BattleRow, currentUserId: string | null, theme: R
 export default function BattleChallengeScreen() {
   const { theme, mode } = useTheme();
   const { user } = useAuth();
-  const { quizzes } = useData();
+  const { quizzes, addTransaction } = useData();
   const {
     isPro,
     acceptedFriends,
@@ -212,6 +212,15 @@ export default function BattleChallengeScreen() {
         idempotencyKey: `battle_entry_${battleId}`,
       });
       didSpend = true;
+      try {
+        await addTransaction({
+          amountUsd: 0,
+          description: `Battle Challenge — ${selectedQuiz.title}`,
+          bullyBucks: -BULLY_BUCKS_PRICES.battle_entry,
+        });
+      } catch (txnErr) {
+        console.log("[BattleChallenge] addTransaction (create) error", txnErr);
+      }
 
       await createBattle({
         quizId: selectedQuiz.id,
@@ -231,7 +240,7 @@ export default function BattleChallengeScreen() {
       const message = error instanceof Error ? error.message : "Failed to create battle";
       Alert.alert("Error", message);
     }
-  }, [selectedQuiz, selectedFriends, acceptedFriends, createBattle, bullyBucksBalance, spendBullyBucks, currentUserId]);
+  }, [selectedQuiz, selectedFriends, acceptedFriends, createBattle, bullyBucksBalance, spendBullyBucks, currentUserId, addTransaction]);
 
   const handleOpenBattle = useCallback((battleId: string) => {
     console.log("[BattleChallenge] Opening battle:", battleId);
@@ -258,6 +267,15 @@ export default function BattleChallengeScreen() {
         source: battleId,
         idempotencyKey: `battle_entry_${battleId}`,
       });
+      try {
+        await addTransaction({
+          amountUsd: 0,
+          description: "Battle Accepted",
+          bullyBucks: -BULLY_BUCKS_PRICES.battle_entry,
+        });
+      } catch (txnErr) {
+        console.log("[BattleChallenge] addTransaction (accept) error", txnErr);
+      }
       await acceptBattle(battleId);
       if (Platform.OS !== "web") {
         void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -268,7 +286,7 @@ export default function BattleChallengeScreen() {
       const message = error instanceof Error ? error.message : "Could not accept this battle right now.";
       Alert.alert("Error", message);
     }
-  }, [acceptBattle, bullyBucksBalance, spendBullyBucks, currentUserId]);
+  }, [acceptBattle, bullyBucksBalance, spendBullyBucks, currentUserId, addTransaction]);
 
   const renderBattleItem = useCallback((battle: BattleRow) => {
     const participants = participantsByBattle[battle.id] ?? [];

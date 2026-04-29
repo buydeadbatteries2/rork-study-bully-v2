@@ -365,7 +365,7 @@ function SchoolProfileSection({ user, theme, handleProfileFieldChange, setHasPro
 export default function ProfileScreen() {
   const { theme, mode, toggleMode, save } = useTheme();
   const { user, updateProfile, saveProfilePatchToSupabase, saveProfileToSupabase, signOut } = useAuth();
-  const { subscription, setPlan, cancelSubscription, cancelTrial, transactions, getAdCountForDate, addBannerAd, getUserBannerAds, bannerAds, getFreeAdsAvailable, getNextFreeAdProgress } = useData();
+  const { subscription, setPlan, cancelSubscription, cancelTrial, transactions, getAdCountForDate, addBannerAd, getUserBannerAds, bannerAds, getFreeAdsAvailable, getNextFreeAdProgress, addTransaction } = useData();
   const { offerings, purchasePackage, purchaseProduct, isReady: rcReady, customerInfo, hasEntitlement } = useRevenueCat();
   const { balance: bullyBucksBalance, spend: spendBullyBucks, credit: creditBullyBucks, refetchBalance: refetchBullyBucks } = useBullyBucks();
   const buyBullyBucksCardRef = useRef<BuyBullyBucksCardHandle>(null);
@@ -923,6 +923,15 @@ export default function ProfileScreen() {
           idempotencyKey: `ad_${reservationId}`,
         });
         didSpend = true;
+        try {
+          await addTransaction({
+            amountUsd: 0,
+            description: `Ad Purchase — ${selectedDates.length} day${selectedDates.length === 1 ? "" : "s"}`,
+            bullyBucks: -totalCost,
+          });
+        } catch (txnErr) {
+          console.log("[Profile] addTransaction (ad spend) error", txnErr);
+        }
       }
 
       for (const dateStr of selectedDates) {
@@ -952,6 +961,15 @@ export default function ProfileScreen() {
             idempotencyKey: `reward_${reservationId}`,
           });
           await refetchBullyBucks();
+          try {
+            await addTransaction({
+              amountUsd: 0,
+              description: "Ad Purchase Reward",
+              bullyBucks: BULLY_BUCKS_PRICES.ad_purchase_gift,
+            });
+          } catch (txnErr) {
+            console.log("[Profile] addTransaction (ad reward) error", txnErr);
+          }
         } catch (giftError) {
           console.log("[Profile] Bully Bucks gift error:", giftError);
         }
@@ -994,7 +1012,7 @@ export default function ProfileScreen() {
     } finally {
       setIsPurchasing(false);
     }
-  }, [selectedDates, adImageUri, adLinkUrl, user?.userId, user?.registeredVersion, user?.avatarUrl, user?.displayName, user?.gradeLevel, user?.parentName, addBannerAd, adTargetGradeLevel, adAchievementText, adultApproval, isUsingFreeAd, registeredVersion, bullyBucksBalance, spendBullyBucks, creditBullyBucks, refetchBullyBucks]);
+  }, [selectedDates, adImageUri, adLinkUrl, user?.userId, user?.registeredVersion, user?.avatarUrl, user?.displayName, user?.gradeLevel, user?.parentName, addBannerAd, adTargetGradeLevel, adAchievementText, adultApproval, isUsingFreeAd, registeredVersion, bullyBucksBalance, spendBullyBucks, creditBullyBucks, refetchBullyBucks, addTransaction]);
 
   const handlePrevMonth = useCallback(() => {
     setCalendarMonth((m) => {
@@ -1640,7 +1658,7 @@ export default function ProfileScreen() {
                   <Text style={[styles.txnDesc, { color: theme.text }]}>{t.description}</Text>
                   <Text style={[styles.txnDate, { color: theme.muted }]}>{new Date(t.createdAt).toLocaleDateString()}</Text>
                 </View>
-                <Text style={[styles.txnAmount, { color: theme.success }]}>${t.amountUsd.toFixed(2)}</Text>
+                <Text style={[styles.txnAmount, { color: typeof t.bullyBucks === "number" && t.bullyBucks < 0 ? theme.danger ?? "#EF4444" : theme.success }]}>{typeof t.bullyBucks === "number" ? `${t.bullyBucks > 0 ? "+" : ""}${t.bullyBucks} BB` : `${t.amountUsd.toFixed(2)}`}</Text>
               </View>
             ))
           ))}
@@ -3384,7 +3402,7 @@ export default function ProfileScreen() {
                         <Text style={[styles.txnDesc, { color: theme.text }]}>{t.description}</Text>
                         <Text style={[styles.txnDate, { color: theme.muted }]}>{new Date(t.createdAt).toLocaleDateString()}</Text>
                       </View>
-                      <Text style={[styles.txnAmount, { color: theme.success }]}>${t.amountUsd.toFixed(2)}</Text>
+                      <Text style={[styles.txnAmount, { color: typeof t.bullyBucks === "number" && t.bullyBucks < 0 ? theme.danger ?? "#EF4444" : theme.success }]}>{typeof t.bullyBucks === "number" ? `${t.bullyBucks > 0 ? "+" : ""}${t.bullyBucks} BB` : `${t.amountUsd.toFixed(2)}`}</Text>
                     </View>
                     {isAdTxn && matchedAd && (
                       <View style={[styles.adDetailsBadge, { backgroundColor: theme.surface2, borderColor: theme.border }]}>
