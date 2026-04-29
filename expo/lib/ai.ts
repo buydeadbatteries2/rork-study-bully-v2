@@ -642,6 +642,55 @@ function safeJsonParse<T>(raw: string): T | null {
   }
 }
 
+export type ModerationResult = {
+  appropriate: boolean;
+  reason?: string;
+  suggestion?: string;
+};
+
+export async function moderateText(text: string): Promise<ModerationResult> {
+  const trimmed = (text ?? "").trim();
+  if (trimmed.length === 0) {
+    return { appropriate: true };
+  }
+
+  const systemPrompt =
+    "You are a strict content moderator for a school-age (K-12) educational app. " +
+    "Review user-submitted achievement messages that will be displayed publicly to other students. " +
+    "Flag the message as inappropriate if it contains ANY of the following: " +
+    "profanity, vulgar or sexual language, slurs, hateful or discriminatory content, " +
+    "bullying, harassment, threats, violence, drugs, alcohol, weapons, self-harm, " +
+    "negative or mean-spirited statements toward others, personal contact info (phone, address, social handles), " +
+    "or any content not suitable for children. Be conservative; when in doubt, flag it. " +
+    "Respond with ONLY a JSON object in this exact shape: " +
+    '{"appropriate": boolean, "reason": string, "suggestion": string}. ' +
+    "If appropriate is true, leave reason and suggestion as empty strings. " +
+    "If appropriate is false, provide a short kid-friendly reason (one sentence) and a brief suggestion for how to rewrite it positively.";
+
+  try {
+    const raw = await generateText({
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: `Achievement message to review:\n"${trimmed}"` },
+      ],
+    });
+    console.log("[ai] moderateText raw:", raw?.substring(0, 300));
+    const parsed = safeJsonParse<ModerationResult>(raw ?? "");
+    if (parsed && typeof parsed.appropriate === "boolean") {
+      return {
+        appropriate: parsed.appropriate,
+        reason: parsed.reason ?? undefined,
+        suggestion: parsed.suggestion ?? undefined,
+      };
+    }
+    console.log("[ai] moderateText: unable to parse, defaulting to appropriate");
+    return { appropriate: true };
+  } catch (e) {
+    console.log("[ai] moderateText error", e);
+    return { appropriate: true };
+  }
+}
+
 export function estimateQuestionsFromText(text: string): number {
   const lines = text.split("\n").filter((line) => line.trim().length > 0);
   let count = 0;

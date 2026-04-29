@@ -28,6 +28,7 @@ import { BuyBullyBucksCard, type BuyBullyBucksCardHandle } from "@/components/Bu
 import { BULLY_BUCKS_PRICES } from "@/constants/bullyBucks";
 import { useTheme } from "@/providers/ThemeProvider";
 import { useButtonSound } from "@/hooks/useButtonSound";
+import { moderateText } from "@/lib/ai";
 import { useSoundSettings, SoundSettings } from "@/providers/SoundSettingsProvider";
 import {
   AppTheme,
@@ -865,6 +866,24 @@ export default function ProfileScreen() {
       if (!user?.gradeLevel) {
         Alert.alert("Grade Level Required", "Please select your grade level in Profile Details first.");
         return;
+      }
+
+      try {
+        setIsPurchasing(true);
+        console.log("[Profile] Moderating achievement text before purchase");
+        const moderation = await moderateText(adAchievementText);
+        setIsPurchasing(false);
+        if (!moderation.appropriate) {
+          Alert.alert(
+            "Please Update Your Message",
+            `${moderation.reason ?? "Your achievement message contains content that isn't appropriate for our school community."}${moderation.suggestion ? `\n\nSuggestion: ${moderation.suggestion}` : ""}\n\nPlease revise your message and try again.`,
+            [{ text: "OK" }],
+          );
+          return;
+        }
+      } catch (modErr) {
+        console.log("[Profile] Moderation error", modErr);
+        setIsPurchasing(false);
       }
     } else {
       if (!adImageUri) {
