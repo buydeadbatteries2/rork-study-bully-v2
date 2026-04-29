@@ -939,7 +939,7 @@ export default function ProfileScreen() {
         await spendBullyBucks({
           amount: totalCost,
           reason: "ad_purchase",
-          source: "ads",
+          source: "ad_system",
           idempotencyKey: reservationId,
         });
         didSpend = true;
