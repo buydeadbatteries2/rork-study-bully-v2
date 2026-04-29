@@ -527,21 +527,6 @@ export default function ProfileScreen() {
       return false;
     }
     
-    if (effectiveGrade === "elementary" || effectiveGrade === "middle") {
-      if (!user?.parentEmail) {
-        console.log("[ProfileComplete] Missing parentEmail for elementary/middle");
-        return false;
-      }
-      if (!user?.parentName) {
-        console.log("[ProfileComplete] Missing parentName for elementary/middle");
-        return false;
-      }
-      if (!user?.parentEmailVerified || !user?.parentalConsent) {
-        console.log("[ProfileComplete] Missing parent verification for elementary/middle");
-        return false;
-      }
-    }
-    
     console.log("[ProfileComplete] School profile is complete");
     return true;
   }, [user?.registeredVersion, user?.displayName, user?.gradeLevel, user?.gradeLevelOverride, user?.avatarUrl, user?.parentName, user?.parentEmail, user?.parentEmailVerified, user?.parentalConsent]);
@@ -1816,12 +1801,7 @@ export default function ProfileScreen() {
                 testID="profileCompleteBtn"
                 style={[styles.completeProfileBtn, { backgroundColor: theme.warning }]}
                 onPress={() => {
-                  const effectiveGrade = user?.gradeLevelOverride ?? user?.gradeLevel;
-                  const needsParentInfo = effectiveGrade === "elementary" || effectiveGrade === "middle";
                   const items = ["• Display Name", "• Profile Image", "• Grade Level"];
-                  if (needsParentInfo) {
-                    items.push("• Parent Email", "• Parent Name", "• Parental Consent Verification");
-                  }
                   Alert.alert(
                     "Profile Incomplete",
                     "Please complete your Profile Details above including:\n\n" + items.join("\n"),
