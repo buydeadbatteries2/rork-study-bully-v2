@@ -710,11 +710,22 @@ export default function ProfileScreen() {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [16, 9],
-        quality: 0.8,
+        base64: true,
+        quality: 0.65,
       });
 
       if (!result.canceled && result.assets[0]) {
-        setAdImageUri(result.assets[0].uri);
+        const selectedAsset = result.assets[0];
+        const mimeType = selectedAsset.mimeType ?? "image/jpeg";
+        const imageUri = selectedAsset.base64
+          ? `data:${mimeType};base64,${selectedAsset.base64}`
+          : selectedAsset.uri;
+        console.log("[Profile] Selected ad banner image", {
+          hasBase64: !!selectedAsset.base64,
+          mimeType,
+          uriPrefix: imageUri.slice(0, 32),
+        });
+        setAdImageUri(imageUri);
       }
     } catch (e) {
       console.log("[Profile] Image pick error:", e);
