@@ -20,9 +20,9 @@ export type PersonaOption = {
 
 export const PERSONA_AVATARS: Record<PersonaType, ImageSourcePropType> = {
   chill: require("../assets/avatars/chill_light.png"),
-  sneaky: require("../assets/avatars/coach_light.png"),
+  sneaky: require("../assets/avatars/sneaky_light.png"),
   savage: require("../assets/avatars/savage_light.png"),
-  coach: require("../assets/avatars/sneaky_light.png"),
+  coach: require("../assets/avatars/coach_light.png"),
   triple_og: { uri: "https://pub-e001eb4506b145aa938b5d3badbff6a5.r2.dev/attachments/gkm6wgx3ltyyu3dz8i0pz.png" },
   sassy: { uri: "https://pub-e001eb4506b145aa938b5d3badbff6a5.r2.dev/attachments/s1m3c7520n9yme8de3a83.png" },
   diva: { uri: "https://pub-e001eb4506b145aa938b5d3badbff6a5.r2.dev/attachments/n964o516f4slhg9uihr7u.png" },
