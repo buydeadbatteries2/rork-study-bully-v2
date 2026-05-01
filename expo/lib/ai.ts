@@ -648,10 +648,86 @@ export type ModerationResult = {
   suggestion?: string;
 };
 
+/**
+ * Pre-screens achievement text for personally identifiable / contact info
+ * (credit cards, phone numbers, website links, email addresses) before
+ * sending to the AI moderator. Returns a ModerationResult if the text
+ * should be blocked, or null if it passes the pre-check.
+ */
+export function preScreenAchievementText(text: string): ModerationResult | null {
+  const trimmed = (text ?? "").trim();
+  if (trimmed.length === 0) return null;
+
+  // Email address
+  const emailRe = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+  if (emailRe.test(trimmed)) {
+    return {
+      appropriate: false,
+      reason: "Email addresses aren't allowed in achievement messages.",
+      suggestion: "Please remove the email address and share your achievement instead.",
+    };
+  }
+
+  // Website link / URL (http(s)://, www., or common TLDs like example.com)
+  const urlRe = /(https?:\/\/|www\.)[^\s]+/i;
+  const tldRe = /\b[A-Za-z0-9-]+\.(com|net|org|io|co|edu|gov|app|dev|us|uk|info|biz|me|tv|xyz)\b/i;
+  if (urlRe.test(trimmed) || tldRe.test(trimmed)) {
+    return {
+      appropriate: false,
+      reason: "Website links aren't allowed in achievement messages.",
+      suggestion: "Please remove the link and share your achievement instead.",
+    };
+  }
+
+  // Phone number: 10+ digits possibly separated by spaces, dashes, dots, or parentheses
+  const digitOnly = trimmed.replace(/\D/g, "");
+  const phoneRe = /(\+?\d[\d\s().-]{8,}\d)/;
+  if (phoneRe.test(trimmed) && digitOnly.length >= 10 && digitOnly.length <= 15) {
+    return {
+      appropriate: false,
+      reason: "Phone numbers aren't allowed in achievement messages.",
+      suggestion: "Please remove the phone number and share your achievement instead.",
+    };
+  }
+
+  // Credit card number: 13–19 digits (with optional spaces/dashes), Luhn-validated
+  const ccCandidates = trimmed.match(/\b(?:\d[ -]?){13,19}\b/g) ?? [];
+  for (const candidate of ccCandidates) {
+    const digits = candidate.replace(/\D/g, "");
+    if (digits.length < 13 || digits.length > 19) continue;
+    // Luhn check
+    let sum = 0;
+    let alt = false;
+    for (let i = digits.length - 1; i >= 0; i -= 1) {
+      let n = parseInt(digits.charAt(i), 10);
+      if (alt) {
+        n *= 2;
+        if (n > 9) n -= 9;
+      }
+      sum += n;
+      alt = !alt;
+    }
+    if (sum % 10 === 0) {
+      return {
+        appropriate: false,
+        reason: "Credit card numbers aren't allowed in achievement messages.",
+        suggestion: "Please remove the card number and share your achievement instead.",
+      };
+    }
+  }
+
+  return null;
+}
+
 export async function moderateText(text: string): Promise<ModerationResult> {
   const trimmed = (text ?? "").trim();
   if (trimmed.length === 0) {
     return { appropriate: true };
+  }
+
+  const preScreen = preScreenAchievementText(trimmed);
+  if (preScreen) {
+    return preScreen;
   }
 
   const systemPrompt =
@@ -660,8 +736,12 @@ export async function moderateText(text: string): Promise<ModerationResult> {
     "Flag the message as inappropriate if it contains ANY of the following: " +
     "profanity, vulgar or sexual language, slurs, hateful or discriminatory content, " +
     "bullying, harassment, threats, violence, drugs, alcohol, weapons, self-harm, " +
-    "negative or mean-spirited statements toward others, personal contact info (phone, address, social handles), " +
+    "negative or mean-spirited statements toward others, personal contact info (phone numbers, addresses, social handles, emails, website links, credit card numbers), " +
     "or any content not suitable for children. Be conservative; when in doubt, flag it. " +
+    "IMPORTANT EXCEPTION: The phrase \"Study Bully\" (case-insensitive) is the name of this app and is ALWAYS allowed. " +
+    "Users are encouraged to thank or mention \"Study Bully\" in their achievement messages. " +
+    "Do NOT flag a message just because it contains the word \"bully\" when it appears as part of \"Study Bully\". " +
+    "Only flag the word \"bully\" when it is used in a bullying/harassment context unrelated to the app name. " +
     "Respond with ONLY a JSON object in this exact shape: " +
     '{"appropriate": boolean, "reason": string, "suggestion": string}. ' +
     "If appropriate is true, leave reason and suggestion as empty strings. " +
