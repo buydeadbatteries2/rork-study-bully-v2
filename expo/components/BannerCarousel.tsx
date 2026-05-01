@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Alert,
   Animated,
   Dimensions,
   Image,
@@ -13,10 +14,11 @@ import {
   View,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Award, Crown, Diamond, Flame, Medal, Shield, Star, Trophy, X, Zap } from "lucide-react-native";
+import { Award, Coins, Crown, Diamond, Flame, Medal, Shield, Star, Trophy, X, Zap } from "lucide-react-native";
 
 import { BannerAd } from "@/providers/DataProvider";
 import { useAuth } from "@/providers/AuthProvider";
+import { useBullyBucks } from "@/providers/BullyBucksProvider";
 import { useData } from "@/providers/DataProvider";
 import { useTheme } from "@/providers/ThemeProvider";
 
@@ -38,7 +40,8 @@ const POSITIVE_EMOJIS = [
 
 export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
   const { user } = useAuth();
-  const { addReactionToAd, canReactToAd, getUserReactionCountForAd } = useData();
+  const { addReactionToAd, getUserReactionCountForAd, getReactionLimitReason, getDailyReactionStats } = useData();
+  const { credit: creditBullyBucks } = useBullyBucks();
   const { mode } = useTheme();
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [showReactionModal, setShowReactionModal] = useState<boolean>(false);
@@ -57,14 +60,13 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
 
     console.log("[BannerCarousel] Ad pressed:", ad.id);
     if (user?.registeredVersion === "school" && ad.targetEdition === "school") {
-      if (!canReactToAd(ad.id, "school")) {
-        console.log("[BannerCarousel] User has reached max 3 reactions for this ad");
-        setSelectedAd(ad);
-        setShowReactionModal(true);
-        return;
+      const reason = getReactionLimitReason(ad.id, "school");
+      if (reason) {
+        console.log("[BannerCarousel] Reaction limit reached:", reason);
       }
       setSelectedAd(ad);
       setShowReactionModal(true);
+      return;
     } else {
       try {
         const canOpen = await Linking.canOpenURL(ad.linkUrl);
@@ -75,18 +77,34 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
         console.log("[BannerCarousel] Error opening URL:", e);
       }
     }
-  }, [user?.registeredVersion, canReactToAd]);
+  }, [user?.registeredVersion, getReactionLimitReason]);
 
   const handleEmojiSelect = useCallback(async (emoji: string) => {
     if (!selectedAd) return;
     try {
-      await addReactionToAd(selectedAd.id, emoji);
+      const result = await addReactionToAd(selectedAd.id, emoji);
       setShowReactionModal(false);
       setSelectedAd(null);
+      if (result?.bonusEarned) {
+        try {
+          await creditBullyBucks({
+            amount: result.bonusAmount,
+            reason: "daily_reaction_bonus",
+            source: "reactions",
+            idempotencyKey: `reaction_bonus_${user?.userId ?? "anon"}_${new Date().toISOString().slice(0, 10)}`,
+          });
+          Alert.alert(
+            "Way to spread positivity! 🎉",
+            `You earned ${result.bonusAmount} Bully Buck for sending ${getDailyReactionStats().maxReactionsPerDay} positive reactions today!`,
+          );
+        } catch (creditError) {
+          console.log("[BannerCarousel] Bonus credit failed:", creditError);
+        }
+      }
     } catch (e) {
       console.log("[BannerCarousel] Error adding reaction:", e);
     }
-  }, [selectedAd, addReactionToAd]);
+  }, [selectedAd, addReactionToAd, creditBullyBucks, user?.userId, getDailyReactionStats]);
 
   const handleAdLongPress = useCallback((ad: BannerAd) => {
     if (user?.registeredVersion === "school" && ad.targetEdition === "school" && ad.achievementText) {
@@ -472,31 +490,75 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
               </TouchableOpacity>
             </View>
             <Text style={styles.modalSubtitle}>Tap an emoji to celebrate this achievement</Text>
-            {user?.registeredVersion === "school" && selectedAd && !canReactToAd(selectedAd.id, "school") ? (
-              <View style={styles.reactionLimitNotice}>
-                <Text style={styles.reactionLimitText}>You've reached the maximum of 3 reactions for this ad. Thank you for your support!</Text>
-              </View>
-            ) : (
-              <>
-                {user?.registeredVersion === "school" && selectedAd && (
-                  <Text style={styles.reactionCountHint}>
-                    {getUserReactionCountForAd(selectedAd.id)}/3 reactions used
-                  </Text>
-                )}
-                <ScrollView contentContainerStyle={styles.emojiGrid} showsVerticalScrollIndicator={false}>
-                  {POSITIVE_EMOJIS.map((emoji, index) => (
-                    <TouchableOpacity
-                      key={index}
-                      style={styles.emojiButton}
-                      onPress={() => handleEmojiSelect(emoji)}
-                      activeOpacity={0.7}
-                    >
-                      <Text style={styles.emojiText}>{emoji}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              </>
-            )}
+            {(() => {
+              if (user?.registeredVersion !== "school" || !selectedAd) {
+                return (
+                  <ScrollView contentContainerStyle={styles.emojiGrid} showsVerticalScrollIndicator={false}>
+                    {POSITIVE_EMOJIS.map((emoji, index) => (
+                      <TouchableOpacity
+                        key={index}
+                        style={styles.emojiButton}
+                        onPress={() => handleEmojiSelect(emoji)}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={styles.emojiText}>{emoji}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                );
+              }
+              const stats = getDailyReactionStats();
+              const reason = getReactionLimitReason(selectedAd.id, "school");
+              const limitMessage = reason === "max_per_ad"
+                ? `You've reached the maximum of ${stats.maxPerAd} reactions for this ad. Thank you for your support!`
+                : reason === "max_ads_today"
+                  ? `You've reacted to your daily maximum of ${stats.maxAdsPerDay} ads. Come back tomorrow to spread more positivity!`
+                  : reason === "max_reactions_today"
+                    ? `You've used your daily maximum of ${stats.maxReactionsPerDay} reactions. Come back tomorrow!`
+                    : null;
+              return (
+                <>
+                  <View style={styles.bonusBanner}>
+                    <Coins color="#92400E" size={18} strokeWidth={2.5} />
+                    <Text style={styles.bonusBannerText}>
+                      Send {stats.maxReactionsPerDay} positive reactions today and earn {stats.bonusAmount} Bully Buck!
+                    </Text>
+                  </View>
+                  <View style={styles.statsRow}>
+                    <View style={styles.statPill}>
+                      <Text style={styles.statPillLabel}>This ad</Text>
+                      <Text style={styles.statPillValue}>{getUserReactionCountForAd(selectedAd.id)}/{stats.maxPerAd}</Text>
+                    </View>
+                    <View style={styles.statPill}>
+                      <Text style={styles.statPillLabel}>Ads today</Text>
+                      <Text style={styles.statPillValue}>{stats.adsReactedToday}/{stats.maxAdsPerDay}</Text>
+                    </View>
+                    <View style={styles.statPill}>
+                      <Text style={styles.statPillLabel}>Reactions today</Text>
+                      <Text style={styles.statPillValue}>{stats.totalReactionsToday}/{stats.maxReactionsPerDay}</Text>
+                    </View>
+                  </View>
+                  {limitMessage ? (
+                    <View style={styles.reactionLimitNotice}>
+                      <Text style={styles.reactionLimitText}>{limitMessage}</Text>
+                    </View>
+                  ) : (
+                    <ScrollView contentContainerStyle={styles.emojiGrid} showsVerticalScrollIndicator={false}>
+                      {POSITIVE_EMOJIS.map((emoji, index) => (
+                        <TouchableOpacity
+                          key={index}
+                          style={styles.emojiButton}
+                          onPress={() => handleEmojiSelect(emoji)}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={styles.emojiText}>{emoji}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  )}
+                </>
+              );
+            })()}
           </View>
         </View>
       </Modal>
@@ -871,5 +933,49 @@ const styles = StyleSheet.create({
     color: "#64748B",
     textAlign: "center" as const,
     marginBottom: 12,
+  },
+  bonusBanner: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 8,
+    backgroundColor: "#FEF3C7",
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: "#FCD34D",
+  },
+  bonusBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "700" as const,
+    color: "#92400E",
+    lineHeight: 16,
+  },
+  statsRow: {
+    flexDirection: "row" as const,
+    gap: 8,
+    marginBottom: 14,
+  },
+  statPill: {
+    flex: 1,
+    backgroundColor: "#F1F5F9",
+    borderRadius: 12,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    alignItems: "center" as const,
+  },
+  statPillLabel: {
+    fontSize: 10,
+    fontWeight: "600" as const,
+    color: "#64748B",
+    textAlign: "center" as const,
+    marginBottom: 2,
+  },
+  statPillValue: {
+    fontSize: 14,
+    fontWeight: "800" as const,
+    color: "#1E293B",
   },
 });

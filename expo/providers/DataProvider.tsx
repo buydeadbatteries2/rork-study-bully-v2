@@ -222,7 +222,22 @@ type PersistedData = {
   hasSelectedPlan: boolean;
   freeAdsUsed: number;
   userAdReactionCounts: Record<string, number>;
+  dailyReactionState?: DailyReactionState;
 };
+
+export type DailyReactionState = {
+  dateKey: string;
+  adIdsReactedTo: string[];
+  totalReactions: number;
+  bonusAwarded: boolean;
+};
+
+export const DAILY_REACTION_LIMITS = {
+  perAd: 3,
+  adsPerDay: 10,
+  reactionsPerDay: 10,
+  bonusBullyBucks: 1,
+} as const;
 
 function normalizeBannerAdEdition(targetEdition: string | null | undefined): BannerAdEdition | undefined {
   switch (targetEdition) {
@@ -345,6 +360,12 @@ export const [DataProvider, useData] = createContextHook(() => {
   const [hasSelectedPlan, setHasSelectedPlan] = useState<boolean>(false);
   const [freeAdsUsed, setFreeAdsUsed] = useState<number>(0);
   const [userAdReactionCounts, setUserAdReactionCounts] = useState<Record<string, number>>({});
+  const [dailyReactionState, setDailyReactionState] = useState<DailyReactionState>({
+    dateKey: dateKey(new Date()),
+    adIdsReactedTo: [],
+    totalReactions: 0,
+    bonusAwarded: false,
+  });
 
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
 
@@ -376,6 +397,7 @@ export const [DataProvider, useData] = createContextHook(() => {
       hasSelectedPlan,
       freeAdsUsed,
       userAdReactionCounts,
+      dailyReactionState,
     };
   }, [
     quizzes,
@@ -392,6 +414,7 @@ export const [DataProvider, useData] = createContextHook(() => {
     hasSelectedPlan,
     freeAdsUsed,
     userAdReactionCounts,
+    dailyReactionState,
   ]);
 
   const hydrateFromStorage = useCallback(async (userId: string | null) => {
@@ -426,6 +449,13 @@ export const [DataProvider, useData] = createContextHook(() => {
         setHasSelectedPlan(parsed.hasSelectedPlan ?? false);
         setFreeAdsUsed(parsed.freeAdsUsed ?? 0);
         setUserAdReactionCounts(parsed.userAdReactionCounts ?? {});
+        const today = dateKey(new Date());
+        const persistedDaily = parsed.dailyReactionState;
+        if (persistedDaily && persistedDaily.dateKey === today) {
+          setDailyReactionState(persistedDaily);
+        } else {
+          setDailyReactionState({ dateKey: today, adIdsReactedTo: [], totalReactions: 0, bonusAwarded: false });
+        }
       } else {
         setStudySources([]);
         setQuizzes([]);
@@ -441,6 +471,7 @@ export const [DataProvider, useData] = createContextHook(() => {
         setHasSelectedPlan(false);
         setFreeAdsUsed(0);
         setUserAdReactionCounts({});
+        setDailyReactionState({ dateKey: dateKey(new Date()), adIdsReactedTo: [], totalReactions: 0, bonusAwarded: false });
       }
     } catch (e) {
       console.log("[DataProvider] hydrate error", e);
@@ -1539,11 +1570,41 @@ export const [DataProvider, useData] = createContextHook(() => {
     return userAdReactionCounts[adId] ?? 0;
   }, [userAdReactionCounts]);
 
+  const getCurrentDailyReactionState = useCallback((): DailyReactionState => {
+    const today = dateKey(new Date());
+    if (dailyReactionState.dateKey !== today) {
+      return { dateKey: today, adIdsReactedTo: [], totalReactions: 0, bonusAwarded: false };
+    }
+    return dailyReactionState;
+  }, [dailyReactionState]);
+
+  const getDailyReactionStats = useCallback(() => {
+    const state = getCurrentDailyReactionState();
+    return {
+      adsReactedToday: state.adIdsReactedTo.length,
+      totalReactionsToday: state.totalReactions,
+      maxAdsPerDay: DAILY_REACTION_LIMITS.adsPerDay,
+      maxReactionsPerDay: DAILY_REACTION_LIMITS.reactionsPerDay,
+      maxPerAd: DAILY_REACTION_LIMITS.perAd,
+      bonusAwarded: state.bonusAwarded,
+      bonusAmount: DAILY_REACTION_LIMITS.bonusBullyBucks,
+    };
+  }, [getCurrentDailyReactionState]);
+
+  const getReactionLimitReason = useCallback((adId: string, edition?: "school" | "college" | "careers"): null | "max_per_ad" | "max_ads_today" | "max_reactions_today" => {
+    if (edition !== "school") return null;
+    const perAd = userAdReactionCounts[adId] ?? 0;
+    if (perAd >= DAILY_REACTION_LIMITS.perAd) return "max_per_ad";
+    const state = getCurrentDailyReactionState();
+    if (state.totalReactions >= DAILY_REACTION_LIMITS.reactionsPerDay) return "max_reactions_today";
+    const isNewAd = !state.adIdsReactedTo.includes(adId);
+    if (isNewAd && state.adIdsReactedTo.length >= DAILY_REACTION_LIMITS.adsPerDay) return "max_ads_today";
+    return null;
+  }, [userAdReactionCounts, getCurrentDailyReactionState]);
+
   const canReactToAd = useCallback((adId: string, edition?: "school" | "college" | "careers"): boolean => {
-    if (edition !== "school") return true;
-    const count = userAdReactionCounts[adId] ?? 0;
-    return count < 3;
-  }, [userAdReactionCounts]);
+    return getReactionLimitReason(adId, edition) === null;
+  }, [getReactionLimitReason]);
 
   const addBannerAd = useCallback(
     async (input: Omit<BannerAd, "id" | "createdAt" | "status"> & { targetGradeLevel?: GradeLevel; targetEdition?: "school" | "college" | "careers"; achievementText?: string; userProfileImage?: string; userName?: string; pricePerDay: number; isFreeReward?: boolean }) => {
@@ -1675,12 +1736,32 @@ export const [DataProvider, useData] = createContextHook(() => {
   );
 
   const addReactionToAd = useCallback(
-    async (adId: string, emoji: string) => {
+    async (adId: string, emoji: string): Promise<{ bonusEarned: boolean; bonusAmount: number }> => {
       console.log("[DataProvider] addReactionToAd", adId, emoji);
       setUserAdReactionCounts((prev) => ({
         ...prev,
         [adId]: (prev[adId] ?? 0) + 1,
       }));
+
+      let bonusEarned = false;
+      setDailyReactionState((prev) => {
+        const today = dateKey(new Date());
+        const base = prev.dateKey === today
+          ? prev
+          : { dateKey: today, adIdsReactedTo: [], totalReactions: 0, bonusAwarded: false };
+        const adIds = base.adIdsReactedTo.includes(adId)
+          ? base.adIdsReactedTo
+          : [...base.adIdsReactedTo, adId];
+        const totalReactions = base.totalReactions + 1;
+        const shouldAwardBonus = !base.bonusAwarded && totalReactions >= DAILY_REACTION_LIMITS.reactionsPerDay;
+        if (shouldAwardBonus) bonusEarned = true;
+        return {
+          dateKey: today,
+          adIdsReactedTo: adIds,
+          totalReactions,
+          bonusAwarded: base.bonusAwarded || shouldAwardBonus,
+        };
+      });
       setBannerAds((prev) =>
         prev.map((ad) => {
           if (ad.id !== adId) return ad;
@@ -1707,6 +1788,8 @@ export const [DataProvider, useData] = createContextHook(() => {
       } catch (e) {
         console.log("[DataProvider] addReactionToAd Supabase error:", e);
       }
+
+      return { bonusEarned, bonusAmount: DAILY_REACTION_LIMITS.bonusBullyBucks };
     },
     []
   );
@@ -1844,6 +1927,8 @@ export const [DataProvider, useData] = createContextHook(() => {
     useFreeAd,
     getUserReactionCountForAd,
     canReactToAd,
+    getReactionLimitReason,
+    getDailyReactionStats,
     freeAdsUsed,
 
     adEntitlements,
@@ -1877,7 +1962,7 @@ export const [DataProvider, useData] = createContextHook(() => {
     updateScheduleStatus, updateQuizSchedule, bannerAds, bannerAdsLoaded,
     addBannerAd, getTodayBannerAds, getAdCountForDate, getUserBannerAds,
     refreshBannerAds, getFreeAdsAvailable, getNextFreeAdProgress, useFreeAd,
-    getUserReactionCountForAd, canReactToAd, freeAdsUsed,
+    getUserReactionCountForAd, canReactToAd, getReactionLimitReason, getDailyReactionStats, freeAdsUsed,
     adEntitlements, adEntitlementsLoaded, loadAdEntitlements,
     cancelSubscription, cancelTrial, appVersion, setAppVersion,
     versionSubscriptions, hasVersionAccess, subscribeToVersion,

@@ -130,14 +130,15 @@ export const [BattleProvider, useBattle] = createContextHook(() => {
       }
 
       const userVersion = user?.registeredVersion;
-      if (userVersion === "school") {
+      if (userVersion) {
         const myGrade = await getUserGradeLevel(currentUserId);
         const theirGrade = await getUserGradeLevel(target.user_id);
-        console.log("[BattleProvider] Grade check - mine:", myGrade, "theirs:", theirGrade);
-        if (theirGrade.registeredVersion !== "school") {
-          throw new Error("School edition users can only add other School edition users as Sparring Partners.");
+        console.log("[BattleProvider] Edition check - mine:", myGrade, "theirs:", theirGrade);
+        const editionLabels: Record<string, string> = { school: "School Age", college: "College Years", careers: "Careers" };
+        if (theirGrade.registeredVersion && theirGrade.registeredVersion !== userVersion) {
+          throw new Error(`Sparring Partners must be from the same edition. You are on ${editionLabels[userVersion] ?? userVersion} and they are on ${editionLabels[theirGrade.registeredVersion] ?? theirGrade.registeredVersion}.`);
         }
-        if (myGrade.gradeLevel && theirGrade.gradeLevel && myGrade.gradeLevel !== theirGrade.gradeLevel) {
+        if (userVersion === "school" && myGrade.gradeLevel && theirGrade.gradeLevel && myGrade.gradeLevel !== theirGrade.gradeLevel) {
           const gradeLabels: Record<string, string> = { elementary: "Elementary", middle: "Middle School", high: "High School" };
           throw new Error(`Sparring Partners must be in the same grade level. You are ${gradeLabels[myGrade.gradeLevel] ?? myGrade.gradeLevel} and they are ${gradeLabels[theirGrade.gradeLevel] ?? theirGrade.gradeLevel}.`);
         }
@@ -167,14 +168,16 @@ export const [BattleProvider, useBattle] = createContextHook(() => {
       }
 
       const friendRow = friends.find((f) => f.friendshipId === friendshipId);
-      if (friendRow && user?.registeredVersion === "school") {
+      const userVersion = user?.registeredVersion;
+      if (friendRow && userVersion) {
         const myGrade = await getUserGradeLevel(currentUserId);
         const theirGrade = await getUserGradeLevel(friendRow.userId);
-        console.log("[BattleProvider] Accept grade check - mine:", myGrade, "theirs:", theirGrade);
-        if (theirGrade.registeredVersion !== "school") {
-          throw new Error("School edition users can only connect with other School edition users.");
+        console.log("[BattleProvider] Accept edition check - mine:", myGrade, "theirs:", theirGrade);
+        const editionLabels: Record<string, string> = { school: "School Age", college: "College Years", careers: "Careers" };
+        if (theirGrade.registeredVersion && theirGrade.registeredVersion !== userVersion) {
+          throw new Error(`Sparring Partners must be from the same edition. You are on ${editionLabels[userVersion] ?? userVersion} and they are on ${editionLabels[theirGrade.registeredVersion] ?? theirGrade.registeredVersion}.`);
         }
-        if (myGrade.gradeLevel && theirGrade.gradeLevel && myGrade.gradeLevel !== theirGrade.gradeLevel) {
+        if (userVersion === "school" && myGrade.gradeLevel && theirGrade.gradeLevel && myGrade.gradeLevel !== theirGrade.gradeLevel) {
           const gradeLabels: Record<string, string> = { elementary: "Elementary", middle: "Middle School", high: "High School" };
           throw new Error(`Sparring Partners must be in the same grade level. You are ${gradeLabels[myGrade.gradeLevel] ?? myGrade.gradeLevel} and they are ${gradeLabels[theirGrade.gradeLevel] ?? theirGrade.gradeLevel}.`);
         }
