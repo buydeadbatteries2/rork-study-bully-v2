@@ -28,7 +28,7 @@ const VERSION_CONFIG = {
   },
   college: {
     label: "College Years",
-    ageRange: "Ages 20+",
+    ageRange: "Ages 18+",
     badgeText: "COLLEGE EDITION",
     buttonColor: "#F59E0B",
     icon: GraduationCap,
@@ -38,7 +38,7 @@ const VERSION_CONFIG = {
   },
   careers: {
     label: "Careers",
-    ageRange: "Ages 20+",
+    ageRange: "Ages 18+",
     badgeText: "CAREERS EDITION",
     buttonColor: "#3B82F6",
     icon: Briefcase,
