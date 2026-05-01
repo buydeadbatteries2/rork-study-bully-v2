@@ -18,6 +18,7 @@ const LOGO_IMAGE = require('@/assets/images/study-bully-logo.png');
 const VERSION_CONFIG = {
   school: {
     label: "School Age",
+    ageRange: "Ages 13–19",
     badgeText: "SCHOOL EDITION",
     buttonColor: "#FACC15",
     icon: School,
@@ -27,6 +28,7 @@ const VERSION_CONFIG = {
   },
   college: {
     label: "College Years",
+    ageRange: "Ages 20+",
     badgeText: "COLLEGE EDITION",
     buttonColor: "#F59E0B",
     icon: GraduationCap,
@@ -36,6 +38,7 @@ const VERSION_CONFIG = {
   },
   careers: {
     label: "Careers",
+    ageRange: "Ages 20+",
     badgeText: "CAREERS EDITION",
     buttonColor: "#3B82F6",
     icon: Briefcase,
@@ -90,15 +93,25 @@ export default function WelcomeScreen() {
                     size={20}
                     color={isSelected ? (version === 'school' ? '#1C1917' : '#FFFFFF') : theme.muted}
                   />
-                  <Text
-                    style={[
-                      styles.versionOptionTextTop,
-                      { color: isSelected ? (version === 'school' ? '#1C1917' : '#FFFFFF') : theme.muted },
-                      isSelected && styles.versionOptionTextTopSelected,
-                    ]}
-                  >
-                    {config.label}
-                  </Text>
+                  <View style={styles.versionOptionTextWrap}>
+                    <Text
+                      style={[
+                        styles.versionOptionTextTop,
+                        { color: isSelected ? (version === 'school' ? '#1C1917' : '#FFFFFF') : theme.muted },
+                        isSelected && styles.versionOptionTextTopSelected,
+                      ]}
+                    >
+                      {config.label}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.versionAgeText,
+                        { color: isSelected ? (version === 'school' ? '#1C1917' : '#FFFFFF') : theme.muted },
+                      ]}
+                    >
+                      {config.ageRange}
+                    </Text>
+                  </View>
                   {isSelected && (
                     <View style={[styles.selectedIndicator, { backgroundColor: version === 'school' ? '#1C1917' : '#FFFFFF' }]} />
                   )}
@@ -219,8 +232,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    paddingVertical: 14,
-    paddingHorizontal: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
     borderRadius: 12,
   },
   versionOptionTopSelected: {
@@ -229,9 +242,19 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 6,
   },
+  versionOptionTextWrap: {
+    alignItems: "center",
+    justifyContent: "center",
+  },
   versionOptionTextTop: {
     fontSize: 13,
     fontWeight: "600",
+  },
+  versionAgeText: {
+    fontSize: 10,
+    fontWeight: "600",
+    marginTop: 2,
+    opacity: 0.85,
   },
   versionOptionTextTopSelected: {
     fontWeight: "800",
