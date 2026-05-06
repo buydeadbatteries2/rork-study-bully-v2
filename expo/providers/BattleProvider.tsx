@@ -18,6 +18,7 @@ import {
   declineBattle,
   submitBattleScore,
   fetchUserBattles,
+  fetchBattleById,
   fetchBattleParticipants,
   fetchRecentCompletedBattles,
   getUserGradeLevel,
@@ -272,7 +273,7 @@ export const [BattleProvider, useBattle] = createContextHook(() => {
         createdAt: params.quizSnapshot.createdAt,
       });
       console.log("[BattleProvider] createBattle encoded quiz payload length:", encodedQuizPayload.length);
-      return createBattle(
+      const battle = await createBattle(
         currentUserId,
         user?.displayName ?? "Unknown",
         encodedQuizPayload,
@@ -280,6 +281,23 @@ export const [BattleProvider, useBattle] = createContextHook(() => {
         params.difficulty,
         params.participants,
       );
+      const challengerName = user?.displayName ?? "A sparring partner";
+      await Promise.all(
+        params.participants.map(async (p) => {
+          try {
+            console.log("[BattleProvider] Sending battle invite push to:", p.userId);
+            await trpcClient.pushNotifications.sendToUser.mutate({
+              userId: p.userId,
+              title: "New Battle Challenge",
+              body: `${challengerName} challenged you to ${params.quizTitle}. Tap to accept!`,
+              data: { type: "battle_created", battleId: battle.id, fromUserId: currentUserId },
+            });
+          } catch (e) {
+            console.log("[BattleProvider] battle invite push error:", e);
+          }
+        }),
+      );
+      return battle;
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["battles", currentUserId] });
@@ -321,6 +339,36 @@ export const [BattleProvider, useBattle] = createContextHook(() => {
         params.totalQuestions,
         params.timeTakenSeconds,
       );
+      try {
+        const battle = await fetchBattleById(params.battleId);
+        if (battle && battle.status === "completed") {
+          const participants = await fetchBattleParticipants(params.battleId);
+          const winnerName = battle.winner_display_name ?? "A sparring partner";
+          const targets = participants.filter((p) => p.user_id !== currentUserId && p.status !== "declined");
+          await Promise.all(
+            targets.map(async (p) => {
+              const isWinner = battle.winner_id === p.user_id;
+              const title = isWinner ? "You Won the Battle!" : "Battle Results In";
+              const body = isWinner
+                ? `You won ${battle.quiz_title}! Open the app to see the final scores.`
+                : `${winnerName} won ${battle.quiz_title}. Tap to see how you stacked up.`;
+              try {
+                console.log("[BattleProvider] Sending battle result push to:", p.user_id, "winner:", isWinner);
+                await trpcClient.pushNotifications.sendToUser.mutate({
+                  userId: p.user_id,
+                  title,
+                  body,
+                  data: { type: "battle_completed", battleId: battle.id, winnerId: battle.winner_id },
+                });
+              } catch (e) {
+                console.log("[BattleProvider] battle result push error:", e);
+              }
+            }),
+          );
+        }
+      } catch (e) {
+        console.log("[BattleProvider] post-submit notification error:", e);
+      }
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["battles", currentUserId] });
