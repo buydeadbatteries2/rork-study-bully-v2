@@ -16,6 +16,7 @@ import { HydrationGate } from "@/components/HydrationGate";
 import { FocusLockOverlayTrigger } from "@/components/FocusLockOverlayTrigger";
 import { NotificationPersonaAudioHandler } from "@/components/NotificationPersonaAudioHandler";
 import { NotificationQuizLaunchHandler } from "@/components/NotificationQuizLaunchHandler";
+import { PushTokenRegistrar } from "@/components/PushTokenRegistrar";
 import { RevenueCatProvider } from "@/providers/RevenueCatProvider";
 import { BattleProvider } from "@/providers/BattleProvider";
 import { BullyBucksProvider } from "@/providers/BullyBucksProvider";
@@ -130,6 +131,7 @@ export default function RootLayout() {
                           <FocusLockOverlayTrigger />
                           <AppWelcomeAudioHandler />
                           <NotificationQuizLaunchHandler />
+                          <PushTokenRegistrar />
                           <NotificationPersonaAudioHandler />
                           <HydrationGate />
                         </View>

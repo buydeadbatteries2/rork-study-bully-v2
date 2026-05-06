@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/providers/AuthProvider";
 import { useData, type Quiz } from "@/providers/DataProvider";
 import { encodeBattleQuizPayload } from "@/lib/battleQuiz";
+import { trpcClient } from "@/lib/trpc";
 import {
   getOrCreateFriendCode,
   lookupFriendCode,
@@ -144,7 +145,7 @@ export const [BattleProvider, useBattle] = createContextHook(() => {
         }
       }
 
-      return sendFriendRequest(
+      const row = await sendFriendRequest(
         currentUserId,
         target.user_id,
         friendCode.friend_code,
@@ -152,6 +153,19 @@ export const [BattleProvider, useBattle] = createContextHook(() => {
         user?.displayName,
         target.display_name ?? undefined,
       );
+      const senderName = user?.displayName ?? "Someone";
+      try {
+        console.log("[BattleProvider] Sending sparring request push to:", target.user_id);
+        await trpcClient.pushNotifications.sendToUser.mutate({
+          userId: target.user_id,
+          title: "New Sparring Partner Request",
+          body: `${senderName} wants to be your sparring partner.`,
+          data: { type: "sparring_request", friendshipId: row.id, fromUserId: currentUserId },
+        });
+      } catch (e) {
+        console.log("[BattleProvider] sparring request push error:", e);
+      }
+      return row;
     },
     onSuccess: () => {
       console.log("[BattleProvider] Friend request sent");
@@ -184,6 +198,21 @@ export const [BattleProvider, useBattle] = createContextHook(() => {
       }
 
       await acceptFriendRequest(friendshipId);
+
+      if (friendRow) {
+        const accepterName = user?.displayName ?? "Your sparring partner";
+        try {
+          console.log("[BattleProvider] Sending sparring accept push to:", friendRow.userId);
+          await trpcClient.pushNotifications.sendToUser.mutate({
+            userId: friendRow.userId,
+            title: "Sparring Partner Accepted",
+            body: `${accepterName} accepted your sparring partner request. Time to battle!`,
+            data: { type: "sparring_accepted", friendshipId, fromUserId: currentUserId },
+          });
+        } catch (e) {
+          console.log("[BattleProvider] sparring accept push error:", e);
+        }
+      }
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["friends", currentUserId] });
