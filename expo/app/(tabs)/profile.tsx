@@ -366,7 +366,7 @@ export default function ProfileScreen() {
   const { user, updateProfile, saveProfilePatchToSupabase, saveProfileToSupabase, signOut } = useAuth();
   const { subscription, setPlan, cancelSubscription, cancelTrial, transactions, getAdCountForDate, addBannerAd, getUserBannerAds, bannerAds, getFreeAdsAvailable, getNextFreeAdProgress, addTransaction } = useData();
   const { offerings, purchasePackage, purchaseProduct, isReady: rcReady, customerInfo, hasEntitlement } = useRevenueCat();
-  const { balance: bullyBucksBalance, spend: spendBullyBucks, credit: creditBullyBucks, refetchBalance: refetchBullyBucks } = useBullyBucks();
+  const { balance: bullyBucksBalance, isLoadingBalance: isLoadingBullyBucksBalance, spend: spendBullyBucks, credit: creditBullyBucks, refetchBalance: refetchBullyBucks } = useBullyBucks();
   const buyBullyBucksCardRef = useRef<BuyBullyBucksCardHandle>(null);
   const scrollViewRef = useRef<ScrollView | null>(null);
 
@@ -2209,7 +2209,7 @@ export default function ProfileScreen() {
                   </View>
                   <View style={styles.priceRow}>
                     <Text style={[styles.priceLabel, { color: theme.muted }]}>Your balance</Text>
-                    <Text style={[styles.priceValue, { color: theme.text }]}>{bullyBucksBalance} Bully Bucks</Text>
+                    <Text style={[styles.priceValue, { color: theme.text }]}>{isLoadingBullyBucksBalance ? "…" : bullyBucksBalance} Bully Bucks</Text>
                   </View>
                   <View style={[styles.priceRow, styles.priceTotalRow, { borderTopColor: theme.border }]}>
                     <Text style={[styles.priceTotalLabel, { color: theme.text }]}>Total</Text>
