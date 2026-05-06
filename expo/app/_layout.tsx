@@ -12,6 +12,7 @@ import { FocusLockProvider } from "@/providers/FocusLockProvider";
 import { ThemeProvider } from "@/providers/ThemeProvider";
 import { QuizGateOverlay } from "@/providers/QuizGateOverlay";
 import { AppWelcomeAudioHandler } from "@/components/AppWelcomeAudioHandler";
+import { HydrationGate } from "@/components/HydrationGate";
 import { FocusLockOverlayTrigger } from "@/components/FocusLockOverlayTrigger";
 import { NotificationPersonaAudioHandler } from "@/components/NotificationPersonaAudioHandler";
 import { NotificationQuizLaunchHandler } from "@/components/NotificationQuizLaunchHandler";
@@ -91,8 +92,6 @@ export default function RootLayout() {
   const notificationListener = useRef<Notifications.EventSubscription | null>(null);
 
   useEffect(() => {
-    void SplashScreen.hideAsync();
-
     if (Platform.OS !== "web") {
       notificationListener.current = Notifications.addNotificationReceivedListener((notification) => {
         console.log("[RootLayout] Notification received:", notification);
@@ -132,6 +131,7 @@ export default function RootLayout() {
                           <AppWelcomeAudioHandler />
                           <NotificationQuizLaunchHandler />
                           <NotificationPersonaAudioHandler />
+                          <HydrationGate />
                         </View>
                       </ThemeProvider>
                     </SoundSettingsContext>
