@@ -33,6 +33,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -457,9 +458,21 @@ export default function CounselorScreen() {
             document.title = previousTitle;
           }
         }
-        downloadSucceeded = true;
-        Alert.alert("Progress Report Ready", `Use your browser's save to PDF option to download the report. Suggested file name: ${reportFileName}.pdf`);
-        console.log("[Counselor] Opened web print dialog for progress report PDF", { reportFileName });
+        // On web we can't reliably detect if the user saved or cancelled the print dialog.
+        // Ask the user explicitly so we only charge a download when one actually happened.
+        const userSavedWeb = await new Promise<boolean>((resolve) => {
+          Alert.alert(
+            "Did you save the PDF?",
+            `Use your browser's save to PDF option to download the report. Suggested file name: ${reportFileName}.pdf`,
+            [
+              { text: "Cancelled", style: "cancel", onPress: () => resolve(false) },
+              { text: "Yes, saved", onPress: () => resolve(true) },
+            ],
+            { cancelable: false }
+          );
+        });
+        downloadSucceeded = userSavedWeb;
+        console.log("[Counselor] Web print dialog result", { reportFileName, userSavedWeb });
         return;
       }
 
@@ -481,18 +494,51 @@ export default function CounselorScreen() {
         console.log("[Counselor] Progress report rename failed, using original uri", renameErr);
       }
 
-      downloadSucceeded = true;
-      const canShare = await Sharing.isAvailableAsync();
-      if (canShare) {
-        await Sharing.shareAsync(finalUri, {
-          mimeType: "application/pdf",
-          dialogTitle: "Download Progress Report",
-          UTI: ".pdf",
-        });
-        console.log("[Counselor] Share sheet opened for progress report PDF");
+      if (Platform.OS === "ios") {
+        // react-native Share.share returns the action so we can detect cancellations.
+        // Only count the download if the user actually completed a share/save action.
+        try {
+          const result = await Share.share(
+            { url: finalUri, title: `${reportFileName}.pdf` },
+            { dialogTitle: "Download Progress Report" }
+          );
+          if (result.action === Share.sharedAction) {
+            downloadSucceeded = true;
+            console.log("[Counselor] iOS share completed", { activityType: result.activityType ?? null });
+          } else {
+            console.log("[Counselor] iOS share dismissed/cancelled — not charging download");
+          }
+        } catch (shareErr) {
+          console.log("[Counselor] iOS share error", shareErr);
+        }
       } else {
-        Alert.alert("Progress Report Ready", `PDF created at: ${finalUri}`);
-        console.log("[Counselor] Sharing unavailable, PDF kept at uri", { finalUri });
+        const canShare = await Sharing.isAvailableAsync();
+        if (canShare) {
+          await Sharing.shareAsync(finalUri, {
+            mimeType: "application/pdf",
+            dialogTitle: "Download Progress Report",
+            UTI: ".pdf",
+          });
+          console.log("[Counselor] Share sheet opened for progress report PDF");
+          // Android share intents don't report completion back to the app.
+          // Confirm with the user so cancelled shares aren't charged as downloads.
+          const userSentAndroid = await new Promise<boolean>((resolve) => {
+            Alert.alert(
+              "Did you send or save the report?",
+              "You're only charged a download when the report is sent via text, email, or saved to your device.",
+              [
+                { text: "Cancelled", style: "cancel", onPress: () => resolve(false) },
+                { text: "Yes, completed", onPress: () => resolve(true) },
+              ],
+              { cancelable: false }
+            );
+          });
+          downloadSucceeded = userSentAndroid;
+          console.log("[Counselor] Android share confirmation", { userSentAndroid });
+        } else {
+          Alert.alert("Progress Report Ready", `PDF created at: ${finalUri}`);
+          console.log("[Counselor] Sharing unavailable, PDF kept at uri", { finalUri });
+        }
       }
     } catch (e) {
       console.log("[Counselor] Progress report PDF generation error", e);
