@@ -368,6 +368,7 @@ export const [DataProvider, useData] = createContextHook(() => {
   });
 
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
+  const [hasCheckedRemoteSubscription, setHasCheckedRemoteSubscription] = useState<boolean>(false);
 
   const lastLocalSubscriptionUpdateRef = useRef<number>(0);
 
@@ -496,6 +497,7 @@ export const [DataProvider, useData] = createContextHook(() => {
     if (currentUserId === prevUserIdRef.current) return;
     console.log("[DataProvider] User changed from", prevUserIdRef.current, "to", currentUserId, "- reloading data");
     prevUserIdRef.current = currentUserId;
+    setHasCheckedRemoteSubscription(false);
     void hydrateFromStorage(currentUserId);
   }, [currentUserId, isHydrated, hydrateFromStorage]);
 
@@ -1005,7 +1007,13 @@ export const [DataProvider, useData] = createContextHook(() => {
 
   useEffect(() => {
     if (!isHydrated || !currentUserId) return;
-    void syncSubscriptionFromSupabase(currentUserId);
+    void (async () => {
+      try {
+        await syncSubscriptionFromSupabase(currentUserId);
+      } finally {
+        setHasCheckedRemoteSubscription(true);
+      }
+    })();
   }, [currentUserId, isHydrated, syncTrigger, syncSubscriptionFromSupabase]);
 
   useEffect(() => {
@@ -1043,6 +1051,25 @@ export const [DataProvider, useData] = createContextHook(() => {
 
     if (!isSubscriptionLocked(subscription)) return;
 
+    if (!hasCheckedRemoteSubscription) {
+      console.log("[DataProvider] Subscription appears locked but remote subscription has not been checked yet; deferring redirect");
+      return;
+    }
+
+    if (rcCustomerInfo) {
+      const activeEntitlements = rcCustomerInfo.entitlements?.active ?? {};
+      const activeSubs = rcCustomerInfo.activeSubscriptions ?? [];
+      const hasAnyActiveEntitlement = Object.keys(activeEntitlements).length > 0;
+      const hasAnyActiveSubscription = activeSubs.length > 0;
+      if (hasAnyActiveEntitlement || hasAnyActiveSubscription) {
+        console.log("[DataProvider] Subscription appears locked locally but RevenueCat reports an active entitlement; deferring redirect", {
+          activeEntitlements: Object.keys(activeEntitlements),
+          activeSubs,
+        });
+        return;
+      }
+    }
+
     const sinceLocalUpdateMs = Date.now() - lastLocalSubscriptionUpdateRef.current;
     if (sinceLocalUpdateMs < 30_000) {
       console.log("[DataProvider] Subscription appears locked but was just updated locally; skipping redirect", { sinceLocalUpdateMs });
@@ -1051,7 +1078,7 @@ export const [DataProvider, useData] = createContextHook(() => {
 
     console.log("[DataProvider] Subscription locked; keeping Supabase auth active and routing to paywall:", getEffectiveSubscriptionStatus(subscription));
     router.replace("/(auth)/subscription-gate");
-  }, [currentUserId, isHydrated, router, subscription]);
+  }, [currentUserId, isHydrated, router, subscription, hasCheckedRemoteSubscription, rcCustomerInfo]);
 
   useEffect(() => {
     if (!isHydrated || !currentUserId || !rcCustomerInfo) return;
