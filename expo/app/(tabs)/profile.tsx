@@ -861,6 +861,11 @@ export default function ProfileScreen() {
   }, []);
 
   const handlePurchaseAd = useCallback(async () => {
+    // Hard guard against duplicate purchase requests (e.g. double-taps).
+    if (isPurchasing) {
+      console.log("[Profile] handlePurchaseAd blocked: already in flight");
+      return;
+    }
     if (selectedDates.length === 0) {
       Alert.alert("No Dates", "Please select at least one date for your ad.");
       return;
@@ -936,8 +941,11 @@ export default function ProfileScreen() {
 
     setIsPurchasing(true);
     let completedCount = 0;
-    const reservationId = `ad_${user?.userId ?? "anon"}_${Date.now()}`;
+    // Idempotency key MUST be unique per attempt to avoid the server returning
+    // the prior balance via the ledger replay path.
+    const reservationId = `ad_${user?.userId ?? "anon"}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     let didSpend = false;
+    console.log("[Profile] handlePurchaseAd start", { reservationId, selectedDates: selectedDates.length, totalCost, isUsingFreeAd });
 
     try {
       let normalizedLinkUrl = adLinkUrl.trim();
@@ -946,16 +954,18 @@ export default function ProfileScreen() {
       }
 
       if (!isUsingFreeAd && totalCost > 0) {
-        console.log("[Profile] Spending Bully Bucks for ad reservation", reservationId, "amount:", totalCost);
-        const newBalance = await spendBullyBucks({
+        const spendPayload = {
           amount: totalCost,
           reason: "ad_space_purchase",
           source: "ad_system",
           idempotencyKey: reservationId,
-        });
-        console.log("[Profile] Ad purchased with Bully Bucks. New balance:", newBalance);
+        } as const;
+        console.log("[Profile] spend_bully_bucks RPC payload", spendPayload);
+        const newBalance = await spendBullyBucks(spendPayload);
+        console.log("[Profile] spend_bully_bucks RPC returned balance =", newBalance);
         didSpend = true;
-        await refetchBullyBucks();
+        const refreshed = await refetchBullyBucks();
+        console.log("[Profile] post-spend refreshed wallet balance =", refreshed);
         try {
           await addTransaction({
             amountUsd: 0,

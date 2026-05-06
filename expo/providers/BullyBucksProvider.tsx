@@ -33,59 +33,44 @@ type SpendArgs = {
 };
 
 /**
- * Fetch (or auto-create) the current user's wallet row from
- * public.bully_bucks_wallets and return the balance.
+ * Fetch the current user's wallet balance.
  *
- * - Uses .single() per project requirement.
- * - If no row exists (PGRST116), creates one with balance 0 and re-reads.
- * - Throws on any other error so React Query can surface loading/error states
- *   instead of silently defaulting to 0.
+ * The wallet row is auto-created server-side (SECURITY DEFINER) by the
+ * `get_bully_bucks_balance` RPC, so the frontend never needs to write to
+ * `public.bully_bucks_wallets` directly. Direct frontend writes are blocked
+ * by RLS and would surface as: "new row violates row-level security policy
+ * for table bully_bucks_wallets".
  */
-async function fetchOrCreateWallet(userId: string): Promise<number> {
-  console.log("[BullyBucks] fetchOrCreateWallet for", userId);
+async function fetchWalletBalance(userId: string): Promise<number> {
+  console.log("[BullyBucks] fetchWalletBalance for", userId);
+
+  // Preferred path: RPC handles wallet auto-creation server-side.
+  const { data: rpcData, error: rpcError } = await supabase.rpc("get_bully_bucks_balance");
+  if (!rpcError) {
+    const bal = typeof rpcData === "number" ? rpcData : Number(rpcData ?? 0);
+    console.log("[BullyBucks] wallet balance RPC result =", bal);
+    return bal;
+  }
+  console.log("[BullyBucks] get_bully_bucks_balance RPC error, falling back to read-only select:", rpcError.message, rpcError.code);
+
+  // Fallback: read-only select (RLS allows SELECT). NEVER attempt insert/update
+  // from the client — wallet creation must happen server-side via an RPC.
   const { data, error } = await supabase
     .from("bully_bucks_wallets")
     .select("balance")
     .eq("user_id", userId)
     .single();
-
-  if (!error && data) {
-    const bal = typeof data.balance === "number" ? data.balance : Number(data.balance ?? 0);
-    console.log("[BullyBucks] wallet fetch result balance =", bal);
-    return bal;
-  }
-
-  // PGRST116 = "Results contain 0 rows" when using .single()
-  const isNoRow = error?.code === "PGRST116" || /0 rows/i.test(error?.message ?? "");
-  if (!isNoRow) {
-    console.log("[BullyBucks] wallet fetch error", error?.message, error?.code);
-    throw new Error(error?.message ?? "wallet_fetch_failed");
-  }
-
-  console.log("[BullyBucks] no wallet row found, creating one for", userId);
-  const { error: insertError } = await supabase
-    .from("bully_bucks_wallets")
-    .insert({ user_id: userId, balance: 0 });
-  if (insertError) {
-    // Ignore unique-violation in case a race created it; otherwise log + throw.
-    if (insertError.code !== "23505") {
-      console.log("[BullyBucks] wallet creation failure", insertError.message, insertError.code);
-      throw new Error(insertError.message);
+  if (error) {
+    const isNoRow = error.code === "PGRST116" || /0 rows/i.test(error.message ?? "");
+    if (isNoRow) {
+      console.log("[BullyBucks] no wallet row yet (server-side will create on first RPC); reporting 0");
+      return 0;
     }
-    console.log("[BullyBucks] wallet creation race (already existed), re-reading");
+    console.log("[BullyBucks] wallet fetch error", error.message, error.code);
+    throw new Error(error.message);
   }
-
-  const { data: refetched, error: refetchError } = await supabase
-    .from("bully_bucks_wallets")
-    .select("balance")
-    .eq("user_id", userId)
-    .single();
-  if (refetchError) {
-    console.log("[BullyBucks] post-create wallet fetch error", refetchError.message);
-    throw new Error(refetchError.message);
-  }
-  const bal = typeof refetched?.balance === "number" ? refetched.balance : Number(refetched?.balance ?? 0);
-  console.log("[BullyBucks] new wallet balance =", bal);
+  const bal = typeof data?.balance === "number" ? data.balance : Number(data?.balance ?? 0);
+  console.log("[BullyBucks] wallet balance fallback select =", bal);
   return bal;
 }
 
@@ -116,7 +101,7 @@ export const [BullyBucksProvider, useBullyBucks] = createContextHook(() => {
       if (!authedId) {
         throw new Error("auth_session_not_ready");
       }
-      const balance = await fetchOrCreateWallet(authedId);
+      const balance = await fetchWalletBalance(authedId);
       console.log("[BullyBucks] wallet balance update ->", balance);
       return balance;
     },
@@ -154,7 +139,7 @@ export const [BullyBucksProvider, useBullyBucks] = createContextHook(() => {
       return queryClient.getQueryData<number>(["bullyBucks", "balance", userId]) ?? 0;
     }
     try {
-      const fresh = await fetchOrCreateWallet(userId);
+      const fresh = await fetchWalletBalance(userId);
       queryClient.setQueryData(["bullyBucks", "balance", userId], fresh);
       console.log("[BullyBucks] wallet balance update (refetch) ->", fresh);
       return fresh;
@@ -193,22 +178,43 @@ export const [BullyBucksProvider, useBullyBucks] = createContextHook(() => {
     },
   });
 
+  const inFlightSpendKeysRef = useRef<Set<string>>(new Set<string>());
+
   const spendMutation = useMutation({
     mutationFn: async (args: SpendArgs) => {
-      console.log("[BullyBucks] spend", args);
-      const { data, error } = await supabase.rpc("spend_bully_bucks", {
+      const idempotencyKey =
+        args.idempotencyKey ??
+        `bb_spend_${userId ?? "anon"}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+      // Prevent duplicate concurrent submissions of the same idempotency key.
+      if (inFlightSpendKeysRef.current.has(idempotencyKey)) {
+        console.log("[BullyBucks] spend: duplicate in-flight request blocked for key", idempotencyKey);
+        throw new Error("duplicate_request");
+      }
+      inFlightSpendKeysRef.current.add(idempotencyKey);
+
+      const payload = {
         p_amount: args.amount,
         p_reason: args.reason,
         p_source: args.source ?? null,
-        p_idempotency_key: args.idempotencyKey ?? null,
-      });
-      if (error) {
-        if (error.message.includes("insufficient_balance")) {
-          throw new Error("Not enough Bully Bucks. Buy more to continue.");
+        p_idempotency_key: idempotencyKey,
+      } as const;
+      console.log("[BullyBucks] spend_bully_bucks RPC payload", payload);
+      try {
+        const { data, error } = await supabase.rpc("spend_bully_bucks", payload);
+        if (error) {
+          console.log("[BullyBucks] spend_bully_bucks RPC error", error.message, error.code);
+          if (error.message.includes("insufficient_balance")) {
+            throw new Error("Not enough Bully Bucks. Buy more to continue.");
+          }
+          throw new Error(error.message);
         }
-        throw new Error(error.message);
+        const newBalance = typeof data === "number" ? data : Number(data ?? 0);
+        console.log("[BullyBucks] spend_bully_bucks RPC response balance =", newBalance);
+        return newBalance;
+      } finally {
+        inFlightSpendKeysRef.current.delete(idempotencyKey);
       }
-      return typeof data === "number" ? data : Number(data ?? 0);
     },
     onSuccess: async (newBalance) => {
       console.log("[BullyBucks] wallet balance update (spend) ->", newBalance);
