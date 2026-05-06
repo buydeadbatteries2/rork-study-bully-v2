@@ -13,7 +13,7 @@ function formatBannerDate(dateStr: string): string {
 }
 
 export function SubscriptionLifecycleBanner() {
-  const { subscription } = useData();
+  const { subscription, isHydrated, hasCheckedRemoteSubscription } = useData();
   const { theme, editionColors } = useTheme();
   const pathname = usePathname();
   const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(null);
@@ -52,6 +52,7 @@ export function SubscriptionLifecycleBanner() {
   const isSubscriptionGate = pathname === "/subscription-gate" || pathname === "/(auth)/subscription-gate";
   const isAuthScreen = pathname.startsWith("/welcome") || pathname.startsWith("/login") || pathname.startsWith("/parent-verify");
 
+  if (!isHydrated || !hasCheckedRemoteSubscription) return null;
   if (!banner || isSubscriptionGate || isAuthScreen || dismissedBannerKey === bannerKey) return null;
 
   const Icon = banner.Icon;

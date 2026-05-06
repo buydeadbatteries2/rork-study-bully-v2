@@ -1920,6 +1920,7 @@ export const [DataProvider, useData] = createContextHook(() => {
 
   return useMemo(() => ({
     isHydrated,
+    hasCheckedRemoteSubscription,
     studySources,
     quizzes,
     results,
@@ -1983,7 +1984,7 @@ export const [DataProvider, useData] = createContextHook(() => {
     hasSelectedPlan,
     setHasSelectedPlan,
   }), [
-    isHydrated, studySources, quizzes, results, subscription, transactions,
+    isHydrated, hasCheckedRemoteSubscription, studySources, quizzes, results, subscription, transactions,
     limits, snoozeCountToday, streakCount, addStudySource, upsertQuiz,
     addResult, setPlan, syncSubscriptionFromSupabase, getDueQuiz, markQuizFired, snoozeQuiz,
     updateScheduleStatus, updateQuizSchedule, bannerAds, bannerAdsLoaded,
