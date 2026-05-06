@@ -167,19 +167,23 @@ export const [BullyBucksProvider, useBullyBucks] = createContextHook(() => {
 
   const creditMutation = useMutation({
     mutationFn: async (args: CreditArgs) => {
-      console.log("[BullyBucks] credit", args);
+      const idempotencyKey =
+        args.idempotencyKey ??
+        `bb_credit_${userId ?? "anon"}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      console.log("[BullyBucks] credit", { ...args, idempotencyKey });
+      // NEW signature: (p_amount, p_reason, p_source, p_idempotency_key)
       const { data, error } = await supabase.rpc("credit_bully_bucks", {
         p_amount: args.amount,
         p_reason: args.reason,
         p_source: args.source ?? null,
-        p_idempotency_key: args.idempotencyKey ?? null,
+        p_idempotency_key: idempotencyKey,
       });
       if (error) {
-        console.log("[BullyBucks] credit RPC error", error.message);
+        console.log("[BullyBucks] credit_bully_bucks RPC error", error.message, error.code);
         throw new Error(error.message);
       }
       const newBalance = typeof data === "number" ? data : Number(data ?? 0);
-      console.log("[BullyBucks] credit RPC returned balance", newBalance);
+      console.log("[BullyBucks] credit_bully_bucks RPC response balance =", newBalance);
       return newBalance;
     },
     onSuccess: async (newBalance) => {
@@ -266,16 +270,18 @@ export const [BullyBucksProvider, useBullyBucks] = createContextHook(() => {
       processedTransactionsRef.current.add(txId);
 
       try {
-        const { error: rpcError } = await supabase.rpc("credit_bully_bucks", {
+        // NEW signature: (p_amount, p_reason, p_source, p_idempotency_key)
+        const { data: rpcData, error: rpcError } = await supabase.rpc("credit_bully_bucks", {
           p_amount: amount,
-          p_idempotency_key: txId,
           p_reason: "purchase",
           p_source: "iap",
+          p_idempotency_key: txId,
         });
         if (rpcError) {
-          console.log("[BullyBucks] credit_bully_bucks RPC error", rpcError.message);
+          console.log("[BullyBucks] credit_bully_bucks RPC error", rpcError.message, rpcError.code);
           throw new Error("Purchase failed. Please try again.");
         }
+        console.log("[BullyBucks] credit_bully_bucks RPC response", rpcData);
       } catch (e) {
         processedTransactionsRef.current.delete(txId);
         if (e instanceof Error && e.message === "Purchase failed. Please try again.") throw e;
@@ -285,14 +291,18 @@ export const [BullyBucksProvider, useBullyBucks] = createContextHook(() => {
 
       let finalBalance: number;
       try {
+        // Refresh wallet balance + global state immediately after a successful purchase.
         finalBalance = await refetchBalance();
+        queryClient.setQueryData(["bullyBucks", "balance", userId], finalBalance);
+        await queryClient.invalidateQueries({ queryKey: ["bullyBucks", "balance", userId] });
+        console.log("[BullyBucks] post-purchase wallet balance =", finalBalance);
       } catch (e) {
         console.log("[BullyBucks] balance refetch failed", e);
         throw new Error("Balance update failed. Please refresh.");
       }
       return { creditedAmount: amount, balance: finalBalance };
     },
-    [purchaseProduct, refetchBalance, userId],
+    [purchaseProduct, refetchBalance, userId, queryClient],
   );
 
   // Refresh on app foreground.
