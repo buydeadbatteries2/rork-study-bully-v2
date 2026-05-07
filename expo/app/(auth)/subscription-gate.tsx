@@ -17,6 +17,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import { useData } from "@/providers/DataProvider";
 import { useRevenueCat } from "@/providers/RevenueCatProvider";
 import { useTheme } from "@/providers/ThemeProvider";
+import { getSafeSession } from "@/lib/supabase";
 import {
   EDITION_COLORS,
   EDITION_CONFIG,
@@ -117,9 +118,9 @@ function getPlanDetails(version: string) {
 
 export default function SubscriptionGateScreen() {
   const { theme, mode } = useTheme();
-  const { user, session } = useAuth();
+  const { user, session, isAuthLoading, restoreUserFromCurrentSession } = useAuth();
   const { appVersion, subscription, setPlan, setHasSelectedPlan, syncSubscriptionFromSupabase } = useData();
-  const { purchaseProduct, isPurchasing, isReady: rcReady, customerInfo, hasEntitlement, restorePurchases, refetchCustomerInfo } = useRevenueCat();
+  const { purchaseProduct, isPurchasing, isReady: rcReady, customerInfo, hasEntitlement, restorePurchases, refetchCustomerInfo, isLoadingCustomerInfo, isCustomerInfoFetched } = useRevenueCat();
 
   const [selectedPlan, setSelectedPlan] = useState<PlanOption>("pro_annual");
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -210,10 +211,27 @@ export default function SubscriptionGateScreen() {
   }, []);
 
   const reactivateAccess = useCallback(async (tierForPlan: "starter" | "pro", rcCustomerId?: string): Promise<void> => {
-    const authenticatedUserId = user?.userId ?? session?.user.id ?? null;
-    console.log("[SubscriptionGate] reactivateAccess", { authenticatedUserId, tierForPlan, appVersion, rcCustomerId });
+    let authenticatedUserId = user?.userId ?? session?.user.id ?? null;
+    console.log("[SubscriptionGate] reactivateAccess", { authenticatedUserId, tierForPlan, appVersion, rcCustomerId, isAuthLoading });
 
     if (!authenticatedUserId) {
+      console.log("[SubscriptionGate] reactivateAccess: no in-memory user, attempting to restore session from storage");
+      try {
+        const restoredProfile = await restoreUserFromCurrentSession();
+        if (restoredProfile?.userId) {
+          authenticatedUserId = restoredProfile.userId;
+        } else {
+          const safeSession = await getSafeSession();
+          authenticatedUserId = safeSession?.user.id ?? null;
+        }
+        console.log("[SubscriptionGate] reactivateAccess: post-restore authenticatedUserId =", authenticatedUserId);
+      } catch (restoreErr) {
+        console.log("[SubscriptionGate] reactivateAccess: session restore error", restoreErr);
+      }
+    }
+
+    if (!authenticatedUserId) {
+      console.log("[SubscriptionGate] reactivateAccess: still no authenticated user after restore");
       router.replace("/(auth)/welcome");
       throw new Error("Please sign in to manage your subscription.");
     }
@@ -243,7 +261,13 @@ export default function SubscriptionGateScreen() {
       const rcProductId = REVENUECAT_PRODUCT_IDS[selectedPlan];
       const expectedEntitlementId = REVENUECAT_ENTITLEMENTS[selectedPlan];
 
-      if (!rcReady) {
+      if (isAuthLoading) {
+        console.log("[SubscriptionGate] onConfirm blocked: auth still restoring");
+        throw new Error("Restoring your account. Please try again in a moment.");
+      }
+
+      if (!rcReady || isLoadingCustomerInfo || !isCustomerInfoFetched) {
+        console.log("[SubscriptionGate] onConfirm blocked: RevenueCat not ready", { rcReady, isLoadingCustomerInfo, isCustomerInfoFetched });
         throw new Error("Payments are unavailable right now. Please try again in a moment.");
       }
 
@@ -396,7 +420,7 @@ export default function SubscriptionGateScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedPlan, rcReady, customerInfo, hasEntitlement, isCurrentlyProSubscriber, restorePurchases, refetchCustomerInfo, purchaseProduct, reactivateAccess, detectActiveTier, confirmTierMismatch]);
+  }, [selectedPlan, rcReady, customerInfo, hasEntitlement, isCurrentlyProSubscriber, restorePurchases, refetchCustomerInfo, purchaseProduct, reactivateAccess, detectActiveTier, confirmTierMismatch, isAuthLoading, isLoadingCustomerInfo, isCustomerInfoFetched]);
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
@@ -531,7 +555,7 @@ export default function SubscriptionGateScreen() {
             playSuccess();
             onConfirm();
           }}
-          disabled={isLoading || isPurchasing}
+          disabled={isLoading || isPurchasing || isAuthLoading || isLoadingCustomerInfo || !isCustomerInfoFetched}
           activeOpacity={0.8}
           testID="subscriptionConfirmBtn"
         >

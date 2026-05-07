@@ -57,6 +57,7 @@ type AuthState = {
   user: UserProfile | null;
   session: Session | null;
   isHydrated: boolean;
+  isAuthLoading: boolean;
   signInWithEmailPassword: (params: {
     email: string;
     password: string;
@@ -876,11 +877,14 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
     await upsertProfileToSupabase(currentUser);
   }, [upsertProfileToSupabase, user]);
 
+  const isAuthLoading = !isHydrated;
+
   return useMemo(
     () => ({
       user,
       session,
       isHydrated,
+      isAuthLoading,
       signInWithEmailPassword,
       signUpWithEmailPassword,
       sendMagicLink,
@@ -895,6 +899,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
     }),
     [
       isHydrated,
+      isAuthLoading,
       sendMagicLink,
       saveProfilePatchToSupabase,
       saveProfileToSupabase,

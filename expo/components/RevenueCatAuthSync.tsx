@@ -3,12 +3,17 @@ import { useAuth } from "@/providers/AuthProvider";
 import { useRevenueCat } from "@/providers/RevenueCatProvider";
 
 export function RevenueCatAuthSync() {
-  const { user, session } = useAuth();
+  const { user, session, isAuthLoading } = useAuth();
   const { isReady, loginUser, logoutUser } = useRevenueCat();
   const lastRevenueCatUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!isReady) {
+      return;
+    }
+
+    if (isAuthLoading) {
+      console.log("[RevenueCatAuthSync] Waiting for auth restoration before syncing RevenueCat");
       return;
     }
 
@@ -26,7 +31,7 @@ export function RevenueCatAuthSync() {
       lastRevenueCatUserIdRef.current = null;
       void logoutUser();
     }
-  }, [isReady, loginUser, logoutUser, session?.user.id, user?.userId]);
+  }, [isAuthLoading, isReady, loginUser, logoutUser, session?.user.id, user?.userId]);
 
   return null;
 }

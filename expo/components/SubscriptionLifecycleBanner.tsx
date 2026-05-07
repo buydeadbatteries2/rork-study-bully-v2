@@ -3,6 +3,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { router, usePathname } from "expo-router";
 import { ShieldAlert, X } from "lucide-react-native";
 
+import { useAuth } from "@/providers/AuthProvider";
 import { getEffectiveSubscriptionStatus, useData } from "@/providers/DataProvider";
 import { useRevenueCat } from "@/providers/RevenueCatProvider";
 import { useTheme } from "@/providers/ThemeProvider";
@@ -14,8 +15,9 @@ function formatBannerDate(dateStr: string): string {
 }
 
 export function SubscriptionLifecycleBanner() {
+  const { isAuthLoading } = useAuth();
   const { subscription, isSubscriptionLoading, hasActiveSubscription } = useData();
-  const { customerInfo: rcCustomerInfo } = useRevenueCat();
+  const { customerInfo: rcCustomerInfo, isLoadingCustomerInfo: isLoadingRcCustomerInfo, isCustomerInfoFetched: isRcCustomerInfoFetched } = useRevenueCat();
   const { theme, editionColors } = useTheme();
   const pathname = usePathname();
   const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(null);
@@ -73,7 +75,7 @@ export function SubscriptionLifecycleBanner() {
   const isSubscriptionGate = pathname === "/subscription-gate" || pathname === "/(auth)/subscription-gate";
   const isAuthScreen = pathname.startsWith("/welcome") || pathname.startsWith("/login") || pathname.startsWith("/parent-verify");
 
-  if (isSubscriptionLoading || !settledAfterRemote) return null;
+  if (isAuthLoading || isLoadingRcCustomerInfo || !isRcCustomerInfoFetched || isSubscriptionLoading || !settledAfterRemote) return null;
   if (hasActiveSubscription !== false) return null;
   if (rcHasActiveEntitlement) return null;
   if (!banner || isSubscriptionGate || isAuthScreen || dismissedBannerKey === bannerKey) return null;
