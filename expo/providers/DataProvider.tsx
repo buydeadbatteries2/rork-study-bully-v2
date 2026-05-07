@@ -325,7 +325,7 @@ function normalizeQuiz(quiz: Quiz | (Omit<Quiz, "persona"> & { persona?: Persona
 
 export const [DataProvider, useData] = createContextHook(() => {
   const { user } = useAuth();
-  const { customerInfo: rcCustomerInfo } = useRevenueCat();
+  const { customerInfo: rcCustomerInfo, isLoadingCustomerInfo: isLoadingRcCustomerInfo } = useRevenueCat();
   const currentUserId = user?.userId ?? null;
   const prevUserIdRef = useRef<string | null>(null);
 
@@ -1056,6 +1056,11 @@ export const [DataProvider, useData] = createContextHook(() => {
       return;
     }
 
+    if (isLoadingRcCustomerInfo) {
+      console.log("[DataProvider] Subscription appears locked but RevenueCat customer info is still loading; deferring redirect");
+      return;
+    }
+
     if (rcCustomerInfo) {
       const activeEntitlements = rcCustomerInfo.entitlements?.active ?? {};
       const activeSubs = rcCustomerInfo.activeSubscriptions ?? [];
@@ -1078,7 +1083,7 @@ export const [DataProvider, useData] = createContextHook(() => {
 
     console.log("[DataProvider] Subscription locked; keeping Supabase auth active and routing to paywall:", getEffectiveSubscriptionStatus(subscription));
     router.replace("/(auth)/subscription-gate");
-  }, [currentUserId, isHydrated, router, subscription, hasCheckedRemoteSubscription, rcCustomerInfo]);
+  }, [currentUserId, isHydrated, router, subscription, hasCheckedRemoteSubscription, rcCustomerInfo, isLoadingRcCustomerInfo]);
 
   useEffect(() => {
     if (!isHydrated || !currentUserId || !rcCustomerInfo) return;

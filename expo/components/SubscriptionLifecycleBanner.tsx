@@ -4,6 +4,7 @@ import { router, usePathname } from "expo-router";
 import { ShieldAlert, X } from "lucide-react-native";
 
 import { getEffectiveSubscriptionStatus, useData } from "@/providers/DataProvider";
+import { useRevenueCat } from "@/providers/RevenueCatProvider";
 import { useTheme } from "@/providers/ThemeProvider";
 
 function formatBannerDate(dateStr: string): string {
@@ -14,9 +15,11 @@ function formatBannerDate(dateStr: string): string {
 
 export function SubscriptionLifecycleBanner() {
   const { subscription, isHydrated, hasCheckedRemoteSubscription } = useData();
+  const { customerInfo: rcCustomerInfo, isLoadingCustomerInfo } = useRevenueCat();
   const { theme, editionColors } = useTheme();
   const pathname = usePathname();
   const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(null);
+  const [settledAfterRemote, setSettledAfterRemote] = useState<boolean>(false);
 
   const effectiveStatus = getEffectiveSubscriptionStatus(subscription);
   const bannerKey = `${effectiveStatus}:${subscription.accessUntil ?? subscription.renewalDate ?? ""}`;
@@ -26,6 +29,25 @@ export function SubscriptionLifecycleBanner() {
       setDismissedBannerKey(null);
     }
   }, [effectiveStatus]);
+
+  // Add a grace period after the remote subscription check + RC load complete
+  // before allowing the banner to render. This prevents a brief flash on cold
+  // start where local subscription state is still stale.
+  useEffect(() => {
+    if (!isHydrated || !hasCheckedRemoteSubscription || isLoadingCustomerInfo) {
+      setSettledAfterRemote(false);
+      return;
+    }
+    const handle = setTimeout(() => setSettledAfterRemote(true), 1200);
+    return () => clearTimeout(handle);
+  }, [isHydrated, hasCheckedRemoteSubscription, isLoadingCustomerInfo, subscription.status, subscription.tier, subscription.freeAccess]);
+
+  const rcHasActiveEntitlement = useMemo(() => {
+    if (!rcCustomerInfo) return false;
+    const activeEntitlements = rcCustomerInfo.entitlements?.active ?? {};
+    const activeSubs = rcCustomerInfo.activeSubscriptions ?? [];
+    return Object.keys(activeEntitlements).length > 0 || activeSubs.length > 0;
+  }, [rcCustomerInfo]);
 
   const banner = useMemo(() => {
     if ((effectiveStatus === "cancelled" || effectiveStatus === "canceled") && (subscription.accessUntil ?? subscription.renewalDate)) {
@@ -53,6 +75,8 @@ export function SubscriptionLifecycleBanner() {
   const isAuthScreen = pathname.startsWith("/welcome") || pathname.startsWith("/login") || pathname.startsWith("/parent-verify");
 
   if (!isHydrated || !hasCheckedRemoteSubscription) return null;
+  if (isLoadingCustomerInfo || !settledAfterRemote) return null;
+  if (rcHasActiveEntitlement) return null;
   if (!banner || isSubscriptionGate || isAuthScreen || dismissedBannerKey === bannerKey) return null;
 
   const Icon = banner.Icon;
