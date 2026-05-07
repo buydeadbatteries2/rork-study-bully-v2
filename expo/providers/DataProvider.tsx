@@ -325,7 +325,12 @@ function normalizeQuiz(quiz: Quiz | (Omit<Quiz, "persona"> & { persona?: Persona
 
 export const [DataProvider, useData] = createContextHook(() => {
   const { user } = useAuth();
-  const { customerInfo: rcCustomerInfo, isLoadingCustomerInfo: isLoadingRcCustomerInfo } = useRevenueCat();
+  const {
+    customerInfo: rcCustomerInfo,
+    isLoadingCustomerInfo: isLoadingRcCustomerInfo,
+    isCustomerInfoFetched: isRcCustomerInfoFetched,
+    customerInfoError: rcCustomerInfoError,
+  } = useRevenueCat();
   const currentUserId = user?.userId ?? null;
   const prevUserIdRef = useRef<string | null>(null);
 
@@ -1052,12 +1057,22 @@ export const [DataProvider, useData] = createContextHook(() => {
     if (!isSubscriptionLocked(subscription)) return;
 
     if (!hasCheckedRemoteSubscription) {
-      console.log("[DataProvider] Subscription appears locked but remote subscription has not been checked yet; deferring redirect");
+      console.log("[DataProvider] paywall redirect deferred: remote subscription not yet checked");
       return;
     }
 
     if (isLoadingRcCustomerInfo) {
-      console.log("[DataProvider] Subscription appears locked but RevenueCat customer info is still loading; deferring redirect");
+      console.log("[DataProvider] paywall redirect deferred: RevenueCat customer info still loading");
+      return;
+    }
+
+    if (!isRcCustomerInfoFetched) {
+      console.log("[DataProvider] paywall redirect deferred: RevenueCat has not finished its first fetch");
+      return;
+    }
+
+    if (rcCustomerInfoError) {
+      console.log("[DataProvider] paywall redirect deferred: RevenueCat customer info errored, trusting cached subscription state");
       return;
     }
 
@@ -1067,23 +1082,26 @@ export const [DataProvider, useData] = createContextHook(() => {
       const hasAnyActiveEntitlement = Object.keys(activeEntitlements).length > 0;
       const hasAnyActiveSubscription = activeSubs.length > 0;
       if (hasAnyActiveEntitlement || hasAnyActiveSubscription) {
-        console.log("[DataProvider] Subscription appears locked locally but RevenueCat reports an active entitlement; deferring redirect", {
+        console.log("[DataProvider] paywall redirect deferred: RevenueCat reports an active entitlement", {
           activeEntitlements: Object.keys(activeEntitlements),
           activeSubs,
         });
         return;
       }
+    } else {
+      console.log("[DataProvider] paywall redirect deferred: RevenueCat customer info still null after fetch");
+      return;
     }
 
     const sinceLocalUpdateMs = Date.now() - lastLocalSubscriptionUpdateRef.current;
     if (sinceLocalUpdateMs < 30_000) {
-      console.log("[DataProvider] Subscription appears locked but was just updated locally; skipping redirect", { sinceLocalUpdateMs });
+      console.log("[DataProvider] paywall redirect deferred: local subscription was just updated", { sinceLocalUpdateMs });
       return;
     }
 
-    console.log("[DataProvider] Subscription locked; keeping Supabase auth active and routing to paywall:", getEffectiveSubscriptionStatus(subscription));
+    console.log("[DataProvider] Subscription locked; routing to paywall:", getEffectiveSubscriptionStatus(subscription));
     router.replace("/(auth)/subscription-gate");
-  }, [currentUserId, isHydrated, router, subscription, hasCheckedRemoteSubscription, rcCustomerInfo, isLoadingRcCustomerInfo]);
+  }, [currentUserId, isHydrated, router, subscription, hasCheckedRemoteSubscription, rcCustomerInfo, isLoadingRcCustomerInfo, isRcCustomerInfoFetched, rcCustomerInfoError]);
 
   useEffect(() => {
     if (!isHydrated || !currentUserId || !rcCustomerInfo) return;
@@ -1923,9 +1941,50 @@ export const [DataProvider, useData] = createContextHook(() => {
     [versionSubscriptions],
   );
 
+  const rcHasActiveEntitlement = useMemo(() => {
+    if (!rcCustomerInfo) return false;
+    const active = rcCustomerInfo.entitlements?.active ?? {};
+    const activeSubs = rcCustomerInfo.activeSubscriptions ?? [];
+    return Object.keys(active).length > 0 || activeSubs.length > 0;
+  }, [rcCustomerInfo]);
+
+  // Centralized subscription loading state. UNKNOWN until auth + remote +
+  // RevenueCat customer info have all settled at least once.
+  const isSubscriptionLoading: boolean =
+    !isHydrated ||
+    !currentUserId
+      ? !isHydrated
+      : !hasCheckedRemoteSubscription || isLoadingRcCustomerInfo || !isRcCustomerInfoFetched;
+
+  // hasActiveSubscription is null while UNKNOWN to prevent paywall flashes.
+  const hasActiveSubscription: boolean | null = useMemo(() => {
+    if (isSubscriptionLoading) return null;
+    if (subscription.freeAccess === true) return true;
+    if (rcHasActiveEntitlement) return true;
+    if (rcCustomerInfoError) {
+      // Network error: trust cached local/remote subscription state.
+      return hasFullSubscriptionAccess(subscription);
+    }
+    return hasFullSubscriptionAccess(subscription);
+  }, [isSubscriptionLoading, subscription, rcHasActiveEntitlement, rcCustomerInfoError]);
+
+  useEffect(() => {
+    console.log("[DataProvider] subscription state", {
+      isSubscriptionLoading,
+      hasActiveSubscription,
+      rcHasActiveEntitlement,
+      localStatus: subscription.status,
+      localTier: subscription.tier,
+      freeAccess: subscription.freeAccess,
+      rcError: rcCustomerInfoError ? String(rcCustomerInfoError.message ?? rcCustomerInfoError) : null,
+    });
+  }, [isSubscriptionLoading, hasActiveSubscription, rcHasActiveEntitlement, subscription.status, subscription.tier, subscription.freeAccess, rcCustomerInfoError]);
+
   return useMemo(() => ({
     isHydrated,
     hasCheckedRemoteSubscription,
+    isSubscriptionLoading,
+    hasActiveSubscription,
     studySources,
     quizzes,
     results,
@@ -1989,7 +2048,7 @@ export const [DataProvider, useData] = createContextHook(() => {
     hasSelectedPlan,
     setHasSelectedPlan,
   }), [
-    isHydrated, hasCheckedRemoteSubscription, studySources, quizzes, results, subscription, transactions,
+    isHydrated, hasCheckedRemoteSubscription, isSubscriptionLoading, hasActiveSubscription, studySources, quizzes, results, subscription, transactions,
     limits, snoozeCountToday, streakCount, addStudySource, upsertQuiz,
     addResult, setPlan, syncSubscriptionFromSupabase, getDueQuiz, markQuizFired, snoozeQuiz,
     updateScheduleStatus, updateQuizSchedule, bannerAds, bannerAdsLoaded,

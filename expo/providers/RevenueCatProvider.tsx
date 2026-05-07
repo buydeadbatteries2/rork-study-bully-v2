@@ -363,7 +363,8 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
     },
     enabled: isReady,
     staleTime: 1000 * 60 * 5,
-    retry: false,
+    retry: 2,
+    retryDelay: (attempt: number) => Math.min(1000 * 2 ** attempt, 4000),
   });
 
   const offeringsQuery = useQuery({
@@ -917,6 +918,8 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
     isReady,
     customerInfo: customerInfoQuery.data ?? null,
     isLoadingCustomerInfo: customerInfoQuery.isLoading,
+    isCustomerInfoFetched: customerInfoQuery.isFetched,
+    customerInfoError: customerInfoQuery.error ?? null,
     offerings: offeringsQuery.data ?? null,
     isLoadingOfferings: offeringsQuery.isLoading,
     purchasePackage,
@@ -934,6 +937,8 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
     isReady,
     customerInfoQuery.data,
     customerInfoQuery.isLoading,
+    customerInfoQuery.isFetched,
+    customerInfoQuery.error,
     offeringsQuery.data,
     offeringsQuery.isLoading,
     purchasePackage,

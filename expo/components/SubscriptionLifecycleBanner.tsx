@@ -14,8 +14,8 @@ function formatBannerDate(dateStr: string): string {
 }
 
 export function SubscriptionLifecycleBanner() {
-  const { subscription, isHydrated, hasCheckedRemoteSubscription } = useData();
-  const { customerInfo: rcCustomerInfo, isLoadingCustomerInfo } = useRevenueCat();
+  const { subscription, isSubscriptionLoading, hasActiveSubscription } = useData();
+  const { customerInfo: rcCustomerInfo } = useRevenueCat();
   const { theme, editionColors } = useTheme();
   const pathname = usePathname();
   const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(null);
@@ -30,17 +30,16 @@ export function SubscriptionLifecycleBanner() {
     }
   }, [effectiveStatus]);
 
-  // Add a grace period after the remote subscription check + RC load complete
-  // before allowing the banner to render. This prevents a brief flash on cold
-  // start where local subscription state is still stale.
+  // Grace period after subscription state is fully resolved before allowing
+  // the banner to render. Prevents flash on cold start.
   useEffect(() => {
-    if (!isHydrated || !hasCheckedRemoteSubscription || isLoadingCustomerInfo) {
+    if (isSubscriptionLoading) {
       setSettledAfterRemote(false);
       return;
     }
     const handle = setTimeout(() => setSettledAfterRemote(true), 1200);
     return () => clearTimeout(handle);
-  }, [isHydrated, hasCheckedRemoteSubscription, isLoadingCustomerInfo, subscription.status, subscription.tier, subscription.freeAccess]);
+  }, [isSubscriptionLoading, subscription.status, subscription.tier, subscription.freeAccess]);
 
   const rcHasActiveEntitlement = useMemo(() => {
     if (!rcCustomerInfo) return false;
@@ -74,8 +73,8 @@ export function SubscriptionLifecycleBanner() {
   const isSubscriptionGate = pathname === "/subscription-gate" || pathname === "/(auth)/subscription-gate";
   const isAuthScreen = pathname.startsWith("/welcome") || pathname.startsWith("/login") || pathname.startsWith("/parent-verify");
 
-  if (!isHydrated || !hasCheckedRemoteSubscription) return null;
-  if (isLoadingCustomerInfo || !settledAfterRemote) return null;
+  if (isSubscriptionLoading || !settledAfterRemote) return null;
+  if (hasActiveSubscription !== false) return null;
   if (rcHasActiveEntitlement) return null;
   if (!banner || isSubscriptionGate || isAuthScreen || dismissedBannerKey === bannerKey) return null;
 
