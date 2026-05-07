@@ -203,6 +203,8 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
+  const signInInFlightRef = useRef<boolean>(false);
+  const initStartedRef = useRef<boolean>(false);
 
 
   const persistProfile = useCallback(async (nextUser: UserProfile | null) => {
@@ -278,17 +280,12 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
   }, []);
 
   const enforceSubscriptionAccessAfterLogin = useCallback(async (userId: string): Promise<void> => {
+    // Subscription gating is handled centrally by DataProvider's paywall effect
+    // once auth, profile, RevenueCat customer info, and Supabase subscription
+    // sync have all settled. This avoids racing redirects right after login.
     const access = await fetchSubscriptionAccess(userId);
-    console.log("[AuthProvider] enforceSubscriptionAccessAfterLogin", access.status);
-
-    if (access.status === "active" || access.status === "trial" || access.status === "cancelled" || access.status === "canceled") {
-      return;
-    }
-
-    console.log("[AuthProvider] User requires subscription before app access; keeping Supabase session active:", access.status);
-    router.replace("/(auth)/subscription-gate");
-    return;
-  }, [fetchSubscriptionAccess, router]);
+    console.log("[AuthProvider] enforceSubscriptionAccessAfterLogin (no redirect):", access.status);
+  }, [fetchSubscriptionAccess]);
 
   const fetchProfileFromSupabase = useCallback(async (userId: string): Promise<Partial<UserProfile> | null> => {
     try {
@@ -360,6 +357,19 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
 
   useEffect(() => {
     let isMounted = true;
+    if (initStartedRef.current) {
+      console.log("[AuthProvider] init already started, skipping duplicate");
+      return;
+    }
+    initStartedRef.current = true;
+
+    const INIT_TIMEOUT_MS = 12000;
+    const initTimeout = setTimeout(() => {
+      if (isMounted && !isHydrated) {
+        console.log("[AuthProvider] init timeout reached, marking hydrated to unblock UI");
+        setIsHydrated(true);
+      }
+    }, INIT_TIMEOUT_MS);
 
     const initAuth = async () => {
       try {
@@ -394,6 +404,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
         }
       } finally {
         if (isMounted) setIsHydrated(true);
+        clearTimeout(initTimeout);
       }
     };
 
@@ -457,13 +468,27 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
 
     return () => {
       isMounted = false;
+      clearTimeout(initTimeout);
       authSub.unsubscribe();
     };
-  }, [buildProfileFromSession, fetchProfileFromSupabase, loadProfile, persistProfile]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!isHydrated) return;
+    if (signInInFlightRef.current) {
+      console.log("[AuthProvider] redirect deferred: sign-in in flight");
+      return;
+    }
     const inAuthGroup = segments?.[0] === "(auth)";
+
+    // If a session exists but the user profile is still loading, do not redirect
+    // to welcome. This prevents the splash/welcome flash during login or app
+    // resume while profile fetches are in flight.
+    if (!user && session && !inAuthGroup) {
+      console.log("[AuthProvider] redirect deferred: session exists but profile still loading");
+      return;
+    }
 
     if (!user && !inAuthGroup) {
       console.log("[AuthProvider] redirect -> /(auth)/welcome");
@@ -530,7 +555,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
         return;
       }
     }
-  }, [isHydrated, router, segments, user]);
+  }, [isHydrated, router, segments, user, session]);
 
   const signInWithEmailPassword = useCallback(
     async ({ email, password, version }: { email: string; password: string; version: AppVersionType }): Promise<void> => {
@@ -539,6 +564,10 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
         throw new Error("Email and password are required.");
       }
 
+      signInInFlightRef.current = true;
+
+      let signInFailed = false;
+      try {
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password,
@@ -546,6 +575,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
 
       if (error) {
         console.log("[AuthProvider] sign in error:", error.message);
+        signInFailed = true;
         throw new Error(error.message);
       }
 
@@ -585,8 +615,24 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
 
         const profile = buildProfileFromSession(data.session, mergedExisting, version);
         setUser(profile);
+        setSession(data.session);
         await persistProfile(profile);
-        await enforceSubscriptionAccessAfterLogin(data.session.user.id);
+        try {
+          await enforceSubscriptionAccessAfterLogin(data.session.user.id);
+        } catch (subErr) {
+          console.log("[AuthProvider] enforceSubscriptionAccessAfterLogin failed (non-fatal):", subErr);
+        }
+      }
+      } catch (err) {
+        signInFailed = true;
+        throw err;
+      } finally {
+        // Release the redirect lock on the next tick so React processes any
+        // pending state updates from sign-in before the route guard re-runs.
+        setTimeout(() => {
+          signInInFlightRef.current = false;
+          console.log("[AuthProvider] signInInFlight released, signInFailed:", signInFailed);
+        }, 0);
       }
     },
     [buildProfileFromSession, enforceSubscriptionAccessAfterLogin, fetchProfileFromSupabase, loadProfile, persistProfile],
