@@ -622,6 +622,25 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
         } catch (subErr) {
           console.log("[AuthProvider] enforceSubscriptionAccessAfterLogin failed (non-fatal):", subErr);
         }
+
+        // Explicitly navigate after a successful sign-in. The redirect-effect
+        // below depends on `signInInFlightRef`, which is a ref and therefore
+        // does not trigger a re-render when released — without this, users
+        // could remain on the auth stack (e.g. Welcome "Select Your Edition")
+        // even though their session and profile are restored.
+        const needsParentVerification =
+          profile.registeredVersion === "school" &&
+          profile.age != null &&
+          parseInt(profile.age, 10) < 13 &&
+          !profile.parentEmailVerified;
+
+        if (needsParentVerification) {
+          console.log("[AuthProvider] post-signIn redirect -> /(auth)/parent-verify");
+          router.replace("/(auth)/parent-verify");
+        } else {
+          console.log("[AuthProvider] post-signIn redirect -> /");
+          router.replace("/");
+        }
       }
       } catch (err) {
         signInFailed = true;
@@ -635,7 +654,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
         }, 0);
       }
     },
-    [buildProfileFromSession, enforceSubscriptionAccessAfterLogin, fetchProfileFromSupabase, loadProfile, persistProfile],
+    [buildProfileFromSession, enforceSubscriptionAccessAfterLogin, fetchProfileFromSupabase, loadProfile, persistProfile, router],
   );
 
   const signUpWithEmailPassword = useCallback(
