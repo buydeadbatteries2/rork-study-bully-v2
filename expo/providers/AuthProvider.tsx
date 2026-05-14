@@ -4,6 +4,7 @@ import { useRouter, useSegments } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { clearStoredAuthSession, getSafeSession, handleRefreshTokenRecovery, isInvalidRefreshTokenError, safeSignOut, supabase } from "@/lib/supabase";
+import { signInWithOAuthProvider, type OAuthProvider } from "@/lib/oauth";
 import { trpcClient } from "@/lib/trpc";
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 
@@ -69,6 +70,7 @@ type AuthState = {
     version: AppVersionType;
   }) => Promise<Session | null>;
   sendMagicLink: (params: { email: string }) => Promise<void>;
+  signInWithOAuth: (params: { provider: OAuthProvider; version: AppVersionType }) => Promise<void>;
   signOut: () => Promise<void>;
   updateProfile: (patch: Partial<UserProfile>) => Promise<void>;
   saveProfilePatchToSupabase: (patch: Partial<UserProfile>) => Promise<void>;
@@ -657,6 +659,84 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
     [buildProfileFromSession, enforceSubscriptionAccessAfterLogin, fetchProfileFromSupabase, loadProfile, persistProfile, router],
   );
 
+  const signInWithOAuth = useCallback(
+    async ({ provider, version }: { provider: OAuthProvider; version: AppVersionType }): Promise<void> => {
+      console.log("[AuthProvider] signInWithOAuth", { provider, version });
+      signInInFlightRef.current = true;
+      try {
+        const oauthSession = await signInWithOAuthProvider(provider);
+        const supabaseProfile = await fetchProfileFromSupabase(oauthSession.user.id);
+        const storedProfile = await loadProfile();
+        const mergedExisting = supabaseProfile
+          ? { ...storedProfile, ...supabaseProfile } as UserProfile
+          : storedProfile;
+
+        const isNewUser = !supabaseProfile;
+        const registeredVersion = mergedExisting?.registeredVersion ?? version;
+
+        if (!isNewUser && registeredVersion !== version) {
+          console.log("[AuthProvider] OAuth version mismatch:", registeredVersion, "vs", version);
+          await safeSignOut("oauth sign-in blocked by edition mismatch");
+          const versionLabels: Record<AppVersionType, string> = {
+            school: "School Age",
+            college: "College Years",
+            careers: "Careers",
+          };
+          throw new Error(
+            `This account is registered for the ${versionLabels[registeredVersion]} edition. Please select the ${versionLabels[registeredVersion]} edition to sign in.`
+          );
+        }
+
+        const profile = buildProfileFromSession(oauthSession, mergedExisting, registeredVersion);
+        setUser(profile);
+        setSession(oauthSession);
+        await persistProfile(profile);
+
+        if (isNewUser) {
+          try {
+            const row: Record<string, unknown> = {
+              id: oauthSession.user.id,
+              email: profile.email,
+              display_name: profile.displayName,
+              role: profile.role,
+              registered_version: profile.registeredVersion,
+            };
+            console.log("[AuthProvider] OAuth new user, upserting initial profile row");
+            const { error: upsertErr } = await supabase.from("profiles").upsert(row, { onConflict: "id" });
+            if (upsertErr) {
+              console.log("[AuthProvider] OAuth initial profile upsert error:", upsertErr.message);
+            }
+          } catch (e) {
+            console.log("[AuthProvider] OAuth initial profile upsert exception:", e);
+          }
+        }
+
+        try {
+          await enforceSubscriptionAccessAfterLogin(oauthSession.user.id);
+        } catch (subErr) {
+          console.log("[AuthProvider] OAuth enforceSubscriptionAccessAfterLogin failed (non-fatal):", subErr);
+        }
+
+        const needsParentVerification =
+          profile.registeredVersion === "school" &&
+          profile.age != null &&
+          parseInt(profile.age, 10) < 13 &&
+          !profile.parentEmailVerified;
+
+        if (needsParentVerification) {
+          router.replace("/(auth)/parent-verify");
+        } else {
+          router.replace("/");
+        }
+      } finally {
+        setTimeout(() => {
+          signInInFlightRef.current = false;
+        }, 0);
+      }
+    },
+    [buildProfileFromSession, enforceSubscriptionAccessAfterLogin, fetchProfileFromSupabase, loadProfile, persistProfile, router],
+  );
+
   const signUpWithEmailPassword = useCallback(
     async ({ email, password, version }: { email: string; password: string; version: AppVersionType }): Promise<Session | null> => {
       console.log("[AuthProvider] signUpWithEmailPassword", { email, version });
@@ -953,6 +1033,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
       signInWithEmailPassword,
       signUpWithEmailPassword,
       sendMagicLink,
+      signInWithOAuth,
       signOut,
       updateProfile,
       saveProfilePatchToSupabase,
@@ -972,6 +1053,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
       restoreUserFromCurrentSession,
       session,
       signInWithEmailPassword,
+      signInWithOAuth,
       signOut,
       signUpWithEmailPassword,
       updateProfile,

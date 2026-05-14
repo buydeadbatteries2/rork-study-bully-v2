@@ -17,7 +17,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Lock, Mail, User, School, GraduationCap, Briefcase, Building2, Calendar, Users, ShieldCheck, AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Cake, Eye, EyeOff } from "lucide-react-native";
+import { Lock, Mail, User, School, GraduationCap, Briefcase, Building2, Calendar, Users, ShieldCheck, AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Cake, Eye, EyeOff, Apple } from "lucide-react-native";
 
 import { useAuth, GradeLevel } from "@/providers/AuthProvider";
 import { useTheme } from "@/providers/ThemeProvider";
@@ -107,7 +107,7 @@ function getCalendarDays(year: number, month: number): { date: string; day: numb
 
 export default function RegisterScreen() {
   const { theme, mode } = useTheme();
-  const { signUpWithEmailPassword, updateProfile, sendParentVerificationOtp } = useAuth();
+  const { signUpWithEmailPassword, updateProfile, sendParentVerificationOtp, signInWithOAuth } = useAuth();
   const { appVersion, setPlan } = useData();
 
   const [email, setEmail] = useState<string>("");
@@ -203,6 +203,20 @@ export default function RegisterScreen() {
   }, [todayStr]);
 
   const lastCreateTapRef = useRef<number>(0);
+
+  const onOAuth = useCallback(async (provider: "google" | "apple") => {
+    try {
+      setIsLoading(true);
+      await signInWithOAuth({ provider, version: appVersion });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Try again";
+      if (!msg.toLowerCase().includes("cancel")) {
+        Alert.alert("Sign-up failed", msg);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [signInWithOAuth, appVersion]);
 
   const onCreate = useCallback(async () => {
     const now = Date.now();
@@ -761,6 +775,46 @@ export default function RegisterScreen() {
               {isLoading ? "Creating…" : "Create Account"}
             </Text>
           </TouchableOpacity>
+
+          {!isSchoolAgeRestricted && (
+            <>
+              <View style={styles.dividerRow}>
+                <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
+                <Text style={[styles.dividerText, { color: theme.muted }]}>or continue with</Text>
+                <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
+              </View>
+
+              <TouchableOpacity
+                testID="registerGoogleBtn"
+                style={[styles.oauthBtn, { backgroundColor: theme.surface2, borderColor: theme.border }]}
+                onPress={() => {
+                  playTap();
+                  onOAuth("google");
+                }}
+                disabled={isLoading}
+                activeOpacity={0.8}
+              >
+                <GoogleGlyph size={18} />
+                <Text style={[styles.oauthText, { color: theme.text }]}>Continue with Google</Text>
+              </TouchableOpacity>
+
+              {Platform.OS !== "android" && (
+                <TouchableOpacity
+                  testID="registerAppleBtn"
+                  style={[styles.oauthBtn, { backgroundColor: mode === "dark" ? "#FFFFFF" : "#000000", borderColor: mode === "dark" ? "#FFFFFF" : "#000000", marginTop: 10 }]}
+                  onPress={() => {
+                    playTap();
+                    onOAuth("apple");
+                  }}
+                  disabled={isLoading}
+                  activeOpacity={0.8}
+                >
+                  <Apple color={mode === "dark" ? "#000000" : "#FFFFFF"} size={18} fill={mode === "dark" ? "#000000" : "#FFFFFF"} />
+                  <Text style={[styles.oauthText, { color: mode === "dark" ? "#000000" : "#FFFFFF" }]}>Continue with Apple</Text>
+                </TouchableOpacity>
+              )}
+            </>
+          )}
         </View>
 
         <View style={styles.footer}>
@@ -940,7 +994,42 @@ const styles = StyleSheet.create({
     color: "#991B1B",
     lineHeight: 17,
   },
+  dividerRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    marginVertical: 18,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+  },
+  dividerText: {
+    fontSize: 12,
+    fontWeight: "600" as const,
+  },
+  oauthBtn: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 10,
+    borderRadius: 14,
+    paddingVertical: 14,
+    borderWidth: 1,
+  },
+  oauthText: {
+    fontSize: 15,
+    fontWeight: "700" as const,
+  },
 });
+
+function GoogleGlyph({ size = 18 }: { size?: number }) {
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ fontSize: size, fontWeight: "900" as const, color: "#4285F4", lineHeight: size + 2 }}>G</Text>
+    </View>
+  );
+}
 
 const pickerStyles = StyleSheet.create({
   overlay: {

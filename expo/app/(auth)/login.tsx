@@ -14,7 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Mail, Lock, School, GraduationCap, Briefcase, ArrowLeft } from "lucide-react-native";
+import { Mail, Lock, School, GraduationCap, Briefcase, ArrowLeft, Apple } from "lucide-react-native";
 
 const APP_ICON = require('@/assets/images/study-bully-logo.png');
 
@@ -32,7 +32,7 @@ const EDITION_ICONS = {
 
 export default function LoginScreen() {
   const { theme, mode } = useTheme();
-  const { signInWithEmailPassword } = useAuth();
+  const { signInWithEmailPassword, signInWithOAuth } = useAuth();
   const { appVersion, setHasSelectedPlan } = useData();
 
   const [email, setEmail] = useState<string>("");
@@ -62,6 +62,21 @@ export default function LoginScreen() {
       setIsLoading(false);
     }
   }, [email, password, signInWithEmailPassword, appVersion, setHasSelectedPlan]);
+
+  const onOAuth = useCallback(async (provider: "google" | "apple") => {
+    try {
+      setIsLoading(true);
+      await signInWithOAuth({ provider, version: appVersion });
+      setHasSelectedPlan(true);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Try again";
+      if (!msg.toLowerCase().includes("cancel")) {
+        Alert.alert("Sign-in failed", msg);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [signInWithOAuth, appVersion, setHasSelectedPlan]);
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
@@ -142,6 +157,42 @@ export default function LoginScreen() {
               {isLoading ? "Signing in…" : "Sign In"}
             </Text>
           </TouchableOpacity>
+
+          <View style={styles.dividerRow}>
+            <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
+            <Text style={[styles.dividerText, { color: theme.muted }]}>or continue with</Text>
+            <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
+          </View>
+
+          <TouchableOpacity
+            testID="loginGoogleBtn"
+            style={[styles.oauthBtn, { backgroundColor: theme.surface2, borderColor: theme.border }]}
+            onPress={() => {
+              playTap();
+              onOAuth("google");
+            }}
+            disabled={isLoading}
+            activeOpacity={0.8}
+          >
+            <GoogleGlyph size={18} />
+            <Text style={[styles.oauthText, { color: theme.text }]}>Continue with Google</Text>
+          </TouchableOpacity>
+
+          {Platform.OS !== "android" && (
+            <TouchableOpacity
+              testID="loginAppleBtn"
+              style={[styles.oauthBtn, { backgroundColor: mode === "dark" ? "#FFFFFF" : "#000000", borderColor: mode === "dark" ? "#FFFFFF" : "#000000", marginTop: 10 }]}
+              onPress={() => {
+                playTap();
+                onOAuth("apple");
+              }}
+              disabled={isLoading}
+              activeOpacity={0.8}
+            >
+              <Apple color={mode === "dark" ? "#000000" : "#FFFFFF"} size={18} fill={mode === "dark" ? "#000000" : "#FFFFFF"} />
+              <Text style={[styles.oauthText, { color: mode === "dark" ? "#000000" : "#FFFFFF" }]}>Continue with Apple</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         <View style={styles.footer}>
@@ -264,4 +315,39 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "700",
   },
+  dividerRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 10,
+    marginVertical: 18,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+  },
+  dividerText: {
+    fontSize: 12,
+    fontWeight: "600" as const,
+  },
+  oauthBtn: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 10,
+    borderRadius: 14,
+    paddingVertical: 14,
+    borderWidth: 1,
+  },
+  oauthText: {
+    fontSize: 15,
+    fontWeight: "700" as const,
+  },
 });
+
+function GoogleGlyph({ size = 18 }: { size?: number }) {
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ fontSize: size, fontWeight: "900" as const, color: "#4285F4", lineHeight: size + 2 }}>G</Text>
+    </View>
+  );
+}
