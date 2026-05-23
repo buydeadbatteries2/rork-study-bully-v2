@@ -14,21 +14,16 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Mail, Lock, School, GraduationCap, Briefcase, ArrowLeft, Apple } from "lucide-react-native";
+import { Mail, Lock, ArrowLeft, Apple } from "lucide-react-native";
 
 const APP_ICON = require('@/assets/images/study-bully-logo.png');
 
 import { useAuth } from "@/providers/AuthProvider";
 import { useTheme } from "@/providers/ThemeProvider";
 import { useData } from "@/providers/DataProvider";
-import { EDITION_COLORS, EDITION_CONFIG } from "@/constants/colors";
 import { useButtonSound } from "@/hooks/useButtonSound";
 
-const EDITION_ICONS = {
-  school: School,
-  college: GraduationCap,
-  careers: Briefcase,
-} as const;
+const ACCENT = "#3B82F6";
 
 export default function LoginScreen() {
   const { theme, mode } = useTheme();
@@ -45,11 +40,6 @@ export default function LoginScreen() {
       ? (["#0F172A", "#1E293B", "#0F172A"] as const)
       : (["#FAFAF9", "#F5F5F4", "#FAFAF9"] as const);
   }, [mode]);
-
-  const editionColor = EDITION_COLORS[appVersion].primary;
-  const editionTextColor = EDITION_COLORS[appVersion].textOnPrimary;
-  const editionConfig = EDITION_CONFIG[appVersion];
-  const EditionIcon = EDITION_ICONS[appVersion];
 
   const onLogin = useCallback(async () => {
     try {
@@ -102,14 +92,9 @@ export default function LoginScreen() {
         </View>
 
         <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]} testID="loginCard">
-          <View style={[styles.editionBadge, { backgroundColor: editionColor + "15", borderColor: editionColor + "30" }]}>
-            <EditionIcon color={editionColor} size={16} />
-            <Text style={[styles.editionBadgeText, { color: editionColor }]}>{editionConfig.badgeText}</Text>
-          </View>
-          
           <Text style={[styles.title, { color: theme.text }]}>Welcome back</Text>
           <Text style={[styles.subtitle, { color: theme.muted }]}>
-            Sign in to your {editionConfig.label} account
+            Sign in to continue learning with Study Bully
           </Text>
 
           <View style={styles.fieldGroup}>
@@ -118,7 +103,7 @@ export default function LoginScreen() {
               <TextInput
                 value={email}
                 onChangeText={setEmail}
-                placeholder="you@college.edu"
+                placeholder="Email"
                 placeholderTextColor={theme.muted}
                 autoCapitalize="none"
                 keyboardType="email-address"
@@ -145,7 +130,7 @@ export default function LoginScreen() {
 
           <TouchableOpacity
             testID="loginSubmit"
-            style={[styles.primaryBtn, { backgroundColor: editionColor }]}
+            style={[styles.primaryBtn, { backgroundColor: ACCENT }]}
             onPress={() => {
               playSuccess();
               onLogin();
@@ -153,7 +138,7 @@ export default function LoginScreen() {
             disabled={isLoading}
             activeOpacity={0.8}
           >
-            <Text style={[styles.primaryText, { color: editionTextColor }]}>
+            <Text style={[styles.primaryText, { color: "#FFFFFF" }]}>
               {isLoading ? "Signing in…" : "Sign In"}
             </Text>
           </TouchableOpacity>
@@ -206,7 +191,7 @@ export default function LoginScreen() {
             }}
             style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
           >
-            <Text style={[styles.footerLink, { color: editionColor }]}> Create one</Text>
+            <Text style={[styles.footerLink, { color: ACCENT }]}> Create one</Text>
           </Pressable>
         </View>
       </KeyboardAvoidingView>
