@@ -1099,8 +1099,8 @@ export const [DataProvider, useData] = createContextHook(() => {
       return;
     }
 
-    console.log("[DataProvider] Subscription locked; routing to paywall:", getEffectiveSubscriptionStatus(subscription));
-    router.replace("/(auth)/subscription-gate");
+    // Paywall auto-redirect removed per product decision — never force users to the subscription gate.
+    console.log("[DataProvider] Subscription locked but auto-paywall redirect disabled. Status:", getEffectiveSubscriptionStatus(subscription));
   }, [currentUserId, isHydrated, router, subscription, hasCheckedRemoteSubscription, rcCustomerInfo, isLoadingRcCustomerInfo, isRcCustomerInfoFetched, rcCustomerInfoError]);
 
   useEffect(() => {
