@@ -16,7 +16,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { PurchasesPackage } from "react-native-purchases";
-import { AlertTriangle, BarChart3, Bell, Cake, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, CreditCard, Crown, FileText, Gift, ImagePlus, Key, Link2, Lock, LogOut, Mail, Megaphone, MessageCircle, Moon, Navigation, Palette, RotateCcw, Save, Settings, Shield, Smartphone, Sparkles, Sun, Target, User, Volume2, VolumeX, X, XCircle, Zap } from "lucide-react-native";
+import { AlertTriangle, BarChart3, Bell, Cake, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, CreditCard, Crown, FileText, Gift, ImagePlus, Key, Link2, Lock, LogOut, Mail, Megaphone, MessageCircle, Moon, Navigation, Palette, RotateCcw, Save, Settings, Shield, Smartphone, Sparkles, Sun, Target, Trash2, User, Volume2, VolumeX, X, XCircle, Zap } from "lucide-react-native";
 
 import { useAuth, GradeLevel, CollegeClassification, DegreeType, CareerLevel, WorkArrangement, UserProfile } from "@/providers/AuthProvider";
 import { USAGE_LIMITS } from "@/lib/usageTracking";
@@ -363,7 +363,7 @@ function SchoolProfileSection({ user, theme, handleProfileFieldChange, setHasPro
 
 export default function ProfileScreen() {
   const { theme, mode, toggleMode, save } = useTheme();
-  const { user, updateProfile, saveProfilePatchToSupabase, saveProfileToSupabase, signOut } = useAuth();
+  const { user, updateProfile, saveProfilePatchToSupabase, saveProfileToSupabase, signOut, deleteAccount } = useAuth();
   const { subscription, setPlan, cancelSubscription, cancelTrial, transactions, getAdCountForDate, addBannerAd, getUserBannerAds, bannerAds, getFreeAdsAvailable, getNextFreeAdProgress, addTransaction } = useData();
   const { offerings, purchasePackage, purchaseProduct, isReady: rcReady, customerInfo, hasEntitlement } = useRevenueCat();
   const { balance: bullyBucksBalance, isLoadingBalance: isLoadingBullyBucksBalance, spend: spendBullyBucks, credit: creditBullyBucks, refetchBalance: refetchBullyBucks } = useBullyBucks();
@@ -1094,6 +1094,24 @@ export default function ProfileScreen() {
   const onSignOut = useCallback(async () => {
     await signOut();
   }, [signOut]);
+
+  const [showDeleteAccountModal, setShowDeleteAccountModal] = useState<boolean>(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState<boolean>(false);
+
+  const onConfirmDeleteAccount = useCallback(async () => {
+    if (isDeletingAccount) return;
+    setIsDeletingAccount(true);
+    try {
+      await deleteAccount();
+      setShowDeleteAccountModal(false);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Failed to delete account. Please try again.";
+      console.log("[Profile] deleteAccount error:", msg);
+      Alert.alert("Could not delete account", msg);
+    } finally {
+      setIsDeletingAccount(false);
+    }
+  }, [deleteAccount, isDeletingAccount]);
 
   const gradientColors = useMemo(() => {
     return mode === "dark"
@@ -1967,8 +1985,81 @@ export default function ProfileScreen() {
           <Text style={[styles.signOutText, { color: theme.danger }]}>Sign Out</Text>
         </TouchableOpacity>
 
+        <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.danger + "40", marginTop: 16 }]}>
+          <View style={styles.cardHeaderMain}>
+            <View style={[styles.cardIconBg, { backgroundColor: theme.danger + "15" }]}>
+              <Trash2 color={theme.danger} size={18} />
+            </View>
+            <Text style={[styles.cardTitle, { color: theme.text }]}>Account</Text>
+          </View>
+          <Text style={[styles.adDescription, { color: theme.muted, marginTop: 8 }]}>
+            Permanently delete your Study Bully account and all associated data.
+          </Text>
+          <TouchableOpacity
+            testID="profileDeleteAccount"
+            style={[styles.deleteAccountBtn, { backgroundColor: theme.danger, borderColor: theme.danger }]}
+            onPress={() => { playTap(); setShowDeleteAccountModal(true); }}
+            activeOpacity={0.85}
+          >
+            <Trash2 color="#FFFFFF" size={18} />
+            <Text style={styles.deleteAccountBtnText}>Delete Account</Text>
+          </TouchableOpacity>
+          <Text style={[styles.deleteAccountSubtext, { color: theme.muted }]}>
+            Active Apple subscriptions must be managed separately in Apple ID Settings.
+          </Text>
+        </View>
+
         <View style={{ height: 100 }} />
       </ScrollView>
+
+      <Modal
+        visible={showDeleteAccountModal}
+        animationType="fade"
+        transparent
+        onRequestClose={() => {
+          if (!isDeletingAccount) setShowDeleteAccountModal(false);
+        }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.deleteModalCard, { backgroundColor: theme.background, borderColor: theme.border }]}>
+            <View style={[styles.deleteModalIconWrap, { backgroundColor: theme.danger + "15" }]}>
+              <AlertTriangle color={theme.danger} size={28} />
+            </View>
+            <Text style={[styles.deleteModalTitle, { color: theme.text }]}>Delete your account?</Text>
+            <Text style={[styles.deleteModalBody, { color: theme.muted }]}>
+              Deleting your account permanently removes your quizzes, progress, profile, bully bucks, and stored data.
+            </Text>
+            <Text style={[styles.deleteModalBody, { color: theme.muted, marginTop: 8 }]}>
+              Active Apple subscriptions must be managed separately in Apple ID Settings.
+            </Text>
+            <Text style={[styles.deleteModalWarn, { color: theme.danger }]}>This action cannot be undone.</Text>
+
+            <TouchableOpacity
+              testID="profileDeleteAccountConfirm"
+              style={[styles.deleteModalConfirmBtn, { backgroundColor: theme.danger, opacity: isDeletingAccount ? 0.7 : 1 }]}
+              onPress={onConfirmDeleteAccount}
+              activeOpacity={0.85}
+              disabled={isDeletingAccount}
+            >
+              {isDeletingAccount ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.deleteModalConfirmText}>Permanently Delete My Account</Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID="profileDeleteAccountCancel"
+              style={[styles.deleteModalCancelBtn, { borderColor: theme.border }]}
+              onPress={() => { if (!isDeletingAccount) setShowDeleteAccountModal(false); }}
+              activeOpacity={0.85}
+              disabled={isDeletingAccount}
+            >
+              <Text style={[styles.deleteModalCancelText, { color: theme.text }]}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       <Modal
         visible={showAdModal}
@@ -3869,6 +3960,87 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   signOutText: {
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  deleteAccountBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 14,
+    marginTop: 12,
+  },
+  deleteAccountBtnText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  deleteAccountSubtext: {
+    fontSize: 12,
+    fontWeight: "500",
+    textAlign: "center",
+    marginTop: 10,
+  },
+  deleteModalCard: {
+    width: "100%",
+    maxWidth: 440,
+    alignSelf: "center",
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 24,
+    alignItems: "center",
+  },
+  deleteModalIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  deleteModalTitle: {
+    fontSize: 20,
+    fontWeight: "800",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  deleteModalBody: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: "center",
+  },
+  deleteModalWarn: {
+    fontSize: 13,
+    fontWeight: "700",
+    textAlign: "center",
+    marginTop: 14,
+  },
+  deleteModalConfirmBtn: {
+    width: "100%",
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 18,
+  },
+  deleteModalConfirmText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  deleteModalCancelBtn: {
+    width: "100%",
+    borderRadius: 14,
+    paddingVertical: 13,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 10,
+    borderWidth: 1,
+  },
+  deleteModalCancelText: {
     fontSize: 15,
     fontWeight: "700",
   },

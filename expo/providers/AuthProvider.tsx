@@ -72,6 +72,7 @@ type AuthState = {
   sendMagicLink: (params: { email: string }) => Promise<void>;
   signInWithOAuth: (params: { provider: OAuthProvider; version: AppVersionType }) => Promise<void>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
   updateProfile: (patch: Partial<UserProfile>) => Promise<void>;
   saveProfilePatchToSupabase: (patch: Partial<UserProfile>) => Promise<void>;
   saveProfileToSupabase: () => Promise<void>;
@@ -816,6 +817,48 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
     await AsyncStorage.removeItem(PROFILE_STORAGE_KEY);
   }, []);
 
+  const deleteAccount = useCallback(async () => {
+    console.log("[AuthProvider] deleteAccount: start");
+    const currentSession = session ?? await getSafeSession();
+    const uid = user?.userId ?? currentSession?.user?.id ?? null;
+    if (!uid || !currentSession?.access_token) {
+      throw new Error("You must be signed in to delete your account.");
+    }
+
+    const { error } = await supabase.rpc("delete_user_account");
+    if (error) {
+      console.log("[AuthProvider] deleteAccount RPC error:", error.message, error.details, error.hint);
+      throw new Error(error.message || "Failed to delete account.");
+    }
+    console.log("[AuthProvider] deleteAccount RPC ok");
+
+    try {
+      await safeSignOut("account deleted");
+    } catch (e) {
+      console.log("[AuthProvider] deleteAccount signOut error (non-fatal):", e);
+    }
+
+    try {
+      const keys = await AsyncStorage.getAllKeys();
+      const toRemove = keys.filter((k) =>
+        k === PROFILE_STORAGE_KEY ||
+        k.startsWith("sb_data_v1_") ||
+        k.startsWith("sb-") ||
+        k.startsWith("focus_lock_") ||
+        k.startsWith("theme_")
+      );
+      if (toRemove.length > 0) {
+        await AsyncStorage.multiRemove(toRemove);
+      }
+    } catch (e) {
+      console.log("[AuthProvider] deleteAccount local cleanup error (non-fatal):", e);
+    }
+
+    setUser(null);
+    setSession(null);
+    console.log("[AuthProvider] deleteAccount: complete");
+  }, [session, user?.userId]);
+
   const restoreUserFromCurrentSession = useCallback(async (): Promise<UserProfile | null> => {
     console.log("[AuthProvider] restoreUserFromCurrentSession called");
     const currentSession = await getSafeSession();
@@ -1035,6 +1078,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
       sendMagicLink,
       signInWithOAuth,
       signOut,
+      deleteAccount,
       updateProfile,
       saveProfilePatchToSupabase,
       saveProfileToSupabase,
@@ -1055,6 +1099,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
       signInWithEmailPassword,
       signInWithOAuth,
       signOut,
+      deleteAccount,
       signUpWithEmailPassword,
       updateProfile,
       user,
