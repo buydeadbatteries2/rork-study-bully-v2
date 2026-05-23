@@ -15,7 +15,11 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "app.rork.study-bully-college-years"
+      "bundleIdentifier": "app.rork.study-bully-college-years",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Study Bully uses the camera to let users photograph notes, textbooks, worksheets, and study material to automatically generate quizzes and study sessions.",
+        "NSMicrophoneUsageDescription": "Study Bully uses the microphone to let users record audio study material for quiz generation and study assistance."
+      }
     },
     "android": {
       "adaptiveIcon": {
