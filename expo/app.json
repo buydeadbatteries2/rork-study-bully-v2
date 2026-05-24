@@ -63,3 +63,5 @@
     }
   }
 }"NSPhotoLibraryUsageDescription": "Study Bully uses your photo library so you can upload study materials and images for quiz generation."
+
+"NSPhotoLibraryAddUsageDescription": "Study Bully may save generated study images or exported content to your photo library."
