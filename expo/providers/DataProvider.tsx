@@ -74,7 +74,7 @@ export type Quiz = {
   createdAt: string;
 };
 
-export type AppVersion = "college" | "careers" | "school";
+export type AppVersion = "college" | "careers" | "school" | "adult";
 
 export type SubscriptionTier = "starter" | "pro";
 
@@ -100,6 +100,7 @@ export function appVersionToEdition(version: AppVersion): "school_age" | "colleg
     case "school": return "school_age";
     case "college": return "college_years";
     case "careers": return "careers";
+    case "adult": return "college_years";
   }
 }
 

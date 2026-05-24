@@ -55,7 +55,7 @@ export default function WelcomeScreen() {
     try {
       await AsyncStorage.setItem(LEARNING_PATH_STORAGE_KEY, next);
       // Map learning path to the existing internal version system so downstream code keeps working.
-      setAppVersion(next === "teen_path" ? "school" : "college");
+      setAppVersion(next === "teen_path" ? "school" : "adult");
       console.log("[Welcome] Learning path selected:", next);
     } catch (e) {
       console.log("[Welcome] Failed to persist learning path:", e);

@@ -8,9 +8,11 @@ import { signInWithOAuthProvider, type OAuthProvider } from "@/lib/oauth";
 import { trpcClient } from "@/lib/trpc";
 import type { AuthChangeEvent, Session } from "@supabase/supabase-js";
 
-export type UserRole = "Pupil" | "Student" | "Professional";
+export type UserRole = "Pupil" | "Student" | "Professional" | "Adult";
 
-export type AppVersionType = "school" | "college" | "careers";
+export type AppVersionType = "school" | "college" | "careers" | "adult";
+
+export type PathClassification = "Middle School" | "High School" | "College Student" | "Professional";
 
 export type GradeLevel = "elementary" | "middle" | "high";
 
@@ -46,6 +48,7 @@ export type UserProfile = {
   yearsActive?: string;
   enterpriseId?: string;
   classification?: CollegeClassification;
+  pathClassification?: PathClassification;
   degreeType?: DegreeType;
   minor?: string;
   currentGPA?: string;
@@ -90,6 +93,8 @@ function getRoleForVersion(version: AppVersionType): UserRole {
       return "Student";
     case "careers":
       return "Professional";
+    case "adult":
+      return "Adult";
   }
 }
 
@@ -154,6 +159,7 @@ function profileToSupabaseRow(profile: UserProfile): Record<string, unknown> {
     years_active: profile.yearsActive ?? null,
     enterprise_id: profile.enterpriseId ?? null,
     classification: profile.classification ?? null,
+    path_classification: profile.pathClassification ?? null,
     degree_type: profile.degreeType ?? null,
     current_gpa: profile.currentGPA ?? null,
     career_level: profile.careerLevel ?? null,
@@ -192,6 +198,7 @@ function supabaseRowToProfile(row: Record<string, unknown>): Partial<UserProfile
     yearsActive: (row.years_active as string) ?? undefined,
     enterpriseId: (row.enterprise_id as string) ?? undefined,
     classification: (row.classification as CollegeClassification) ?? undefined,
+    pathClassification: (row.path_classification as PathClassification) ?? undefined,
     degreeType: (row.degree_type as DegreeType) ?? undefined,
     currentGPA: (row.current_gpa as string) ?? undefined,
     careerLevel: (row.career_level as CareerLevel) ?? undefined,
@@ -347,6 +354,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
         yearsActive: existingProfile?.yearsActive,
         enterpriseId: existingProfile?.enterpriseId,
         classification: existingProfile?.classification,
+        pathClassification: existingProfile?.pathClassification,
         degreeType: existingProfile?.degreeType,
         minor: existingProfile?.minor,
         currentGPA: existingProfile?.currentGPA,
@@ -596,12 +604,13 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
           console.log("[AuthProvider] Version mismatch: user registered for", registeredVersion, "but trying to access", version);
           await safeSignOut("sign-in blocked by edition mismatch");
           const versionLabels: Record<AppVersionType, string> = {
-            school: "School Age",
+            school: "Teen Path",
             college: "College Years",
             careers: "Careers",
+            adult: "Adult Path",
           };
           throw new Error(
-            `This account is registered for the ${versionLabels[registeredVersion]} edition. Please select the ${versionLabels[registeredVersion]} edition to sign in, or create a new account for ${versionLabels[version]}.`
+            `This account is registered for the ${versionLabels[registeredVersion]}. Please select the ${versionLabels[registeredVersion]} to sign in, or create a new account for ${versionLabels[version]}.`
           );
         }
 
@@ -679,12 +688,13 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
           console.log("[AuthProvider] OAuth version mismatch:", registeredVersion, "vs", version);
           await safeSignOut("oauth sign-in blocked by edition mismatch");
           const versionLabels: Record<AppVersionType, string> = {
-            school: "School Age",
+            school: "Teen Path",
             college: "College Years",
             careers: "Careers",
+            adult: "Adult Path",
           };
           throw new Error(
-            `This account is registered for the ${versionLabels[registeredVersion]} edition. Please select the ${versionLabels[registeredVersion]} edition to sign in.`
+            `This account is registered for the ${versionLabels[registeredVersion]}. Please select the ${versionLabels[registeredVersion]} to sign in.`
           );
         }
 

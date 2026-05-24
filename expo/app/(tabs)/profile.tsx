@@ -51,6 +51,9 @@ const DEGREE_TYPES: DegreeType[] = ["Certificate", "Associate", "Bachelor's", "M
 const CAREER_LEVELS: CareerLevel[] = ["Entry", "Mid", "Senior"];
 const WORK_ARRANGEMENTS: WorkArrangement[] = ["Remote", "On-Site", "Hybrid"];
 
+const TEEN_PATH_CLASSIFICATIONS = ["Middle School", "High School"] as const;
+const ADULT_PATH_CLASSIFICATIONS = ["High School", "College Student", "Professional"] as const;
+
 const MAX_ADS_PER_DAY = 20;
 const MAX_DAYS_PER_PURCHASE = 5;
 
@@ -1157,7 +1160,7 @@ export default function ProfileScreen() {
           {!!user?.registeredVersion && (
             <View style={[styles.editionBadge, { backgroundColor: theme.accent + '20' }]}>
               <Text style={[styles.editionBadgeText, { color: theme.accent }]}>
-                {user.registeredVersion === 'school' ? 'School Edition' : user.registeredVersion === 'college' ? 'College Edition' : 'Careers Edition'}
+                {user.registeredVersion === 'school' ? 'Teen Path' : user.registeredVersion === 'adult' ? 'Adult Path' : user.registeredVersion === 'college' ? 'College Edition' : 'Careers Edition'}
               </Text>
             </View>
           )}
@@ -1213,7 +1216,7 @@ export default function ProfileScreen() {
             </View>
           )}
 
-          {user?.registeredVersion !== "school" && (
+          {(user?.registeredVersion === "college" || user?.registeredVersion === "careers" || (user?.registeredVersion === "adult" && (user?.pathClassification === "College Student" || user?.pathClassification === "Professional"))) && (
             <View style={styles.row2}>
               <View style={styles.flex1}>
                 <Text style={[styles.label, { color: theme.muted }]}>First Name</Text>
@@ -1264,7 +1267,72 @@ export default function ProfileScreen() {
             </View>
           )}
 
-          {user?.registeredVersion === "college" && (
+          {(user?.registeredVersion === "school" || user?.registeredVersion === "adult") && (
+            <View style={styles.fieldGroup}>
+              <Text style={[styles.label, { color: theme.muted }]}>Classification</Text>
+              <View style={styles.dropdownOptions}>
+                {(user?.registeredVersion === "school" ? TEEN_PATH_CLASSIFICATIONS : ADULT_PATH_CLASSIFICATIONS).map((cls) => {
+                  const selected = user?.pathClassification === cls;
+                  return (
+                    <TouchableOpacity
+                      key={cls}
+                      testID={`profilePathClass_${cls}`}
+                      style={[
+                        styles.dropdownOption,
+                        { backgroundColor: theme.surface2, borderColor: theme.border },
+                        selected && { backgroundColor: theme.tint + "20", borderColor: theme.tint },
+                      ]}
+                      onPress={() => {
+                        handleProfileFieldChange("pathClassification", cls);
+                        if (user?.registeredVersion === "school") {
+                          handleProfileFieldChange("gradeLevel", cls === "Middle School" ? "middle" : "high");
+                        }
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      {selected && <Check color={theme.tint} size={14} />}
+                      <Text style={[
+                        styles.dropdownOptionText,
+                        { color: theme.text },
+                        selected && { color: theme.tint, fontWeight: "700" as const },
+                      ]}>{cls}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
+          {(user?.registeredVersion === "school" || (user?.registeredVersion === "adult" && user?.pathClassification === "High School")) && (
+            <View style={styles.row2}>
+              <View style={styles.flex1}>
+                <Text style={[styles.label, { color: theme.muted }]}>Graduation Year</Text>
+                <TextInput
+                  testID="profileTeenGradYear"
+                  value={user?.gradYear ?? ""}
+                  onChangeText={(t) => handleProfileFieldChange("gradYear", t)}
+                  style={[styles.input, { color: theme.text, backgroundColor: theme.surface2, borderColor: theme.border }]}
+                  placeholder="2028"
+                  placeholderTextColor={theme.muted}
+                  keyboardType="number-pad"
+                />
+              </View>
+              <View style={styles.flex1}>
+                <Text style={[styles.label, { color: theme.muted }]}>Current GPA</Text>
+                <TextInput
+                  testID="profileTeenGPA"
+                  value={user?.currentGPA ?? ""}
+                  onChangeText={(t) => handleProfileFieldChange("currentGPA", t)}
+                  style={[styles.input, { color: theme.text, backgroundColor: theme.surface2, borderColor: theme.border }]}
+                  placeholder="3.5"
+                  placeholderTextColor={theme.muted}
+                  keyboardType="decimal-pad"
+                />
+              </View>
+            </View>
+          )}
+
+          {(user?.registeredVersion === "college" || (user?.registeredVersion === "adult" && (user?.pathClassification === "College Student" || user?.pathClassification === "Professional"))) && (
             <>
               <View style={styles.fieldGroup}>
                 <Text style={[styles.label, { color: theme.muted }]}>College</Text>
@@ -1301,31 +1369,6 @@ export default function ProfileScreen() {
                     placeholderTextColor={theme.muted}
                     keyboardType="number-pad"
                   />
-                </View>
-              </View>
-
-              <View style={styles.fieldGroup}>
-                <Text style={[styles.label, { color: theme.muted }]}>Classification</Text>
-                <View style={styles.dropdownOptions}>
-                  {COLLEGE_CLASSIFICATIONS.map((cls) => (
-                    <TouchableOpacity
-                      key={cls}
-                      style={[
-                        styles.dropdownOption,
-                        { backgroundColor: theme.surface2, borderColor: theme.border },
-                        user?.classification === cls && { backgroundColor: theme.tint + "20", borderColor: theme.tint },
-                      ]}
-                      onPress={() => handleProfileFieldChange("classification", cls)}
-                      activeOpacity={0.7}
-                    >
-                      {user?.classification === cls && <Check color={theme.tint} size={14} />}
-                      <Text style={[
-                        styles.dropdownOptionText,
-                        { color: theme.text },
-                        user?.classification === cls && { color: theme.tint, fontWeight: "700" as const },
-                      ]}>{cls}</Text>
-                    </TouchableOpacity>
-                  ))}
                 </View>
               </View>
 
@@ -1382,7 +1425,7 @@ export default function ProfileScreen() {
             </>
           )}
 
-          {user?.registeredVersion === "careers" && (
+          {(user?.registeredVersion === "careers" || (user?.registeredVersion === "adult" && user?.pathClassification === "Professional")) && (
             <>
               <View style={styles.fieldGroup}>
                 <Text style={[styles.label, { color: theme.muted }]}>Employer</Text>
@@ -1474,15 +1517,7 @@ export default function ProfileScreen() {
             </>
           )}
 
-          {user?.registeredVersion === "school" && (
-            <SchoolProfileSection
-              user={user}
-              theme={theme}
-              handleProfileFieldChange={handleProfileFieldChange}
-              setHasProfileChanges={setHasProfileChanges}
-              updateProfile={updateProfile}
-            />
-          )}
+
 
           {hasProfileChanges && (
             <TouchableOpacity

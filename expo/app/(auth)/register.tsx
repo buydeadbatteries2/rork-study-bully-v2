@@ -57,6 +57,7 @@ export default function RegisterScreen() {
     try {
       const storedPath = (await AsyncStorage.getItem(LEARNING_PATH_STORAGE_KEY)) as LearningPath | null;
       const learningPath: LearningPath = storedPath ?? (appVersion === "school" ? "teen_path" : "adult_path");
+      const resolvedVersion = learningPath === "teen_path" ? "school" : "adult";
       const userId = (await getSafeSession())?.user?.id;
       if (!userId) {
         console.log("[Register] No session yet — skipping learning_path persist");
@@ -64,7 +65,7 @@ export default function RegisterScreen() {
       }
       const { error } = await supabase
         .from("profiles")
-        .update({ learning_path: learningPath })
+        .update({ learning_path: learningPath, registered_version: resolvedVersion, role: resolvedVersion === "adult" ? "Adult" : "Pupil" })
         .eq("id", userId);
       if (error) {
         console.log("[Register] learning_path persist error:", error.message);
@@ -142,11 +143,13 @@ export default function RegisterScreen() {
         if (userId) {
           const storedPath = (await AsyncStorage.getItem(LEARNING_PATH_STORAGE_KEY)) as LearningPath | null;
           const learningPath: LearningPath = storedPath ?? (appVersion === "school" ? "teen_path" : "adult_path");
+          const resolvedVersion = learningPath === "teen_path" ? "school" : "adult";
           const row: Record<string, unknown> = {
             id: userId,
             email: email.trim(),
             display_name: displayName.trim() || email.trim().split("@")[0] || "User",
-            registered_version: appVersion,
+            registered_version: resolvedVersion,
+            role: resolvedVersion === "adult" ? "Adult" : "Pupil",
             learning_path: learningPath,
           };
           console.log("[Register] Saving initial profile:", JSON.stringify(row));
