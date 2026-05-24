@@ -161,8 +161,8 @@ export default function RegisterScreen() {
         console.log("[Register] Profile initial save error (non-fatal):", sbErr);
       }
 
-      console.log("[Register] New user — navigating into app");
-      router.replace("/");
+      console.log("[Register] New user — navigating to onboarding");
+      router.replace("/(auth)/onboarding-sample");
     } catch (e) {
       Alert.alert("Sign up failed", e instanceof Error ? e.message : "Try again");
     } finally {

@@ -726,6 +726,9 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
 
         if (needsParentVerification) {
           router.replace("/(auth)/parent-verify");
+        } else if (isNewUser) {
+          console.log("[AuthProvider] OAuth new user — navigating to onboarding");
+          router.replace("/(auth)/onboarding-sample");
         } else {
           router.replace("/");
         }
