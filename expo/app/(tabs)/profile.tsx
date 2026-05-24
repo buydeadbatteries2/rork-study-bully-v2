@@ -58,17 +58,19 @@ const MAX_ADS_PER_DAY = 20;
 const MAX_DAYS_PER_PURCHASE = 5;
 
 function getAdRevenueCatLookupIds(
-  edition: "school" | "college" | "careers",
+  edition: string,
   productId: string,
   packageId: string,
 ): string[] {
-  const fallbackLookupMap: Record<"school" | "college" | "careers", string[]> = {
+  const fallbackLookupMap: Record<string, string[]> = {
     school: ["school_age_advertisement", "school_age_ad_space", "school_advertisement", "school_ad_space", "school"],
     college: ["college_and_careers_advertisement", "college_advertisement", "college_ad_space", "college"],
     careers: ["college_and_careers_advertisement", "careers_advertisement", "careers_ad_space", "careers"],
+    adult: ["college_and_careers_advertisement", "adult_advertisement", "adult_ad_space", "adult"],
   };
 
-  const identifiers = new Set<string>([productId, packageId, ...fallbackLookupMap[edition]].filter(Boolean));
+  const fallback = fallbackLookupMap[edition] ?? [];
+  const identifiers = new Set<string>([productId, packageId, ...fallback].filter(Boolean));
   return [...identifiers];
 }
 
