@@ -18,9 +18,9 @@
       "bundleIdentifier": "app.rork.study-bully-college-years",
       "infoPlist": {
         "NSCameraUsageDescription": "Study Bully uses the camera to photograph notes, textbooks, worksheets, and study materials to generate quizzes and study sessions.",
-        "NSMicrophoneUsageDescription": "Study Bully uses the microphone to record study material and generate quizzes from audio recordings."
+        "NSMicrophoneUsageDescription": "Study Bully uses the microphone to record study material and generate quizzes from audio recordings.",
         "NSPhotoLibraryUsageDescription": "Study Bully uses your photo library so you can upload study materials and images for quiz generation.",
-  			"NSPhotoLibraryAddUsageDescription": "Study Bully may save generated study images or exported content to your photo library."
+        "NSPhotoLibraryAddUsageDescription": "Study Bully may save generated study images or exported content to your photo library."
       }
     },
     "android": {
