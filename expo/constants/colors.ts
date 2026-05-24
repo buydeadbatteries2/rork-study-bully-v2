@@ -6,7 +6,7 @@ const brandRose = "#F43F5E";
 const brandCyan = "#06B6D4";
 const brandEmerald = "#10B981";
 
-export type EditionType = "school" | "college" | "careers";
+export type EditionType = "school" | "college" | "careers" | "adult";
 export type RevenueCatPlanType = "starter" | "pro" | "pro_annual";
 export type RevenueCatAdEdition = "school" | "college" | "careers";
 
@@ -39,6 +39,10 @@ export const EDITION_COLORS: Record<EditionType, { primary: string; textOnPrimar
   },
   careers: {
     primary: "#3B82F6",
+    textOnPrimary: "#FFFFFF",
+  },
+  adult: {
+    primary: "#8B5CF6",
     textOnPrimary: "#FFFFFF",
   },
 };

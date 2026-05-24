@@ -200,18 +200,23 @@ export default function HomeScreen() {
       };
     }
 
-    const colorConfig = EDITION_COLORS[registeredVersion];
+    const colorConfig = EDITION_COLORS[registeredVersion as keyof typeof EDITION_COLORS];
+    const primary = colorConfig?.primary ?? theme.accent;
     const label =
       registeredVersion === "school"
-        ? "School Edition"
+        ? "Teen Path"
         : registeredVersion === "college"
           ? "College Edition"
-          : "Careers Edition";
+          : registeredVersion === "careers"
+            ? "Careers Edition"
+            : registeredVersion === "adult"
+              ? "Adult Path"
+              : null;
 
     return {
-      badgeBackground: `${colorConfig.primary}15`,
-      badgeBorder: `${colorConfig.primary}25`,
-      badgeText: colorConfig.primary,
+      badgeBackground: `${primary}15`,
+      badgeBorder: `${primary}25`,
+      badgeText: primary,
       label,
     };
   }, [theme.accent, user?.registeredVersion]);
