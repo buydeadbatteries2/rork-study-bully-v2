@@ -300,6 +300,65 @@ async function syncBannerAdStatusesFallback(today: string): Promise<number> {
   return updatedCount;
 }
 
+export type BannerAdReportReason =
+  | "inappropriate"
+  | "bullying"
+  | "harassment"
+  | "spam"
+  | "hate_speech"
+  | "other";
+
+export type BannerAdReportRow = {
+  id: string;
+  ad_id: string;
+  reporter_user_id: string;
+  reason: BannerAdReportReason;
+  details: string | null;
+  status: "pending" | "reviewed" | "dismissed" | "actioned";
+  created_at: string;
+};
+
+/**
+ * Submit a report against a banner ad. Backed by the `report_banner_ad`
+ * SECURITY DEFINER RPC, which enforces auth, validates the reason,
+ * deduplicates reports from the same user against the same ad, and returns
+ * the inserted row.
+ */
+export async function reportBannerAd(
+  adId: string,
+  reason: BannerAdReportReason,
+  details?: string,
+): Promise<BannerAdReportRow> {
+  console.log("[bannerAdQueries] reportBannerAd", adId, reason);
+
+  const trimmedDetails = details?.trim();
+  const { data, error } = await supabase.rpc("report_banner_ad", {
+    p_ad_id: adId,
+    p_reason: reason,
+    p_details: trimmedDetails && trimmedDetails.length > 0 ? trimmedDetails : null,
+  });
+
+  if (error) {
+    console.log(
+      "[bannerAdQueries] reportBannerAd RPC error code:",
+      error.code,
+      "message:",
+      error.message,
+      "details:",
+      error.details,
+      "hint:",
+      error.hint,
+    );
+    throw new Error(error.message || "Failed to submit report");
+  }
+
+  const row = (Array.isArray(data) ? data[0] : data) as BannerAdReportRow | null;
+  if (!row) {
+    throw new Error("Report submission returned no data");
+  }
+  return row;
+}
+
 export async function upsertReaction(adId: string, emoji: string): Promise<BannerAdReactionRow> {
   console.log("[bannerAdQueries] upsertReaction", adId, emoji);
 

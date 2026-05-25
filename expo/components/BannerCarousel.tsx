@@ -14,13 +14,15 @@ import {
   View,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
-import { Award, Coins, Crown, Diamond, Flame, Medal, Shield, Star, Trophy, X, Zap } from "lucide-react-native";
+import { Award, Coins, Crown, Diamond, Flag, Flame, Medal, Shield, Star, Trophy, X, Zap } from "lucide-react-native";
 
 import { BannerAd } from "@/providers/DataProvider";
 import { useAuth } from "@/providers/AuthProvider";
 import { useBullyBucks } from "@/providers/BullyBucksProvider";
 import { useData } from "@/providers/DataProvider";
 import { useTheme } from "@/providers/ThemeProvider";
+import { reportBannerAd, type BannerAdReportReason } from "@/lib/bannerAdQueries";
+import { TextInput } from "react-native";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const BANNER_WIDTH = Math.max(1, SCREEN_WIDTH - 40);
@@ -47,6 +49,10 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
   const [showReactionModal, setShowReactionModal] = useState<boolean>(false);
   const [selectedAd, setSelectedAd] = useState<BannerAd | null>(null);
   const [expandedAd, setExpandedAd] = useState<BannerAd | null>(null);
+  const [reportAd, setReportAd] = useState<BannerAd | null>(null);
+  const [reportReason, setReportReason] = useState<BannerAdReportReason | null>(null);
+  const [reportDetails, setReportDetails] = useState<string>("");
+  const [reportSubmitting, setReportSubmitting] = useState<boolean>(false);
   const scrollX = useRef(new Animated.Value(0)).current;
   const scrollViewRef = useRef<any>(null);
   const autoScrollTimer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -105,6 +111,48 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
       console.log("[BannerCarousel] Error adding reaction:", e);
     }
   }, [selectedAd, addReactionToAd, creditBullyBucks, user?.userId, getDailyReactionStats]);
+
+  const openReportModal = useCallback((ad: BannerAd) => {
+    console.log("[BannerCarousel] openReportModal for ad:", ad.id);
+    lastLongPressAtRef.current = Date.now();
+    setReportAd(ad);
+    setReportReason(null);
+    setReportDetails("");
+  }, []);
+
+  const closeReportModal = useCallback(() => {
+    if (reportSubmitting) return;
+    setReportAd(null);
+    setReportReason(null);
+    setReportDetails("");
+  }, [reportSubmitting]);
+
+  const submitReport = useCallback(async () => {
+    if (!reportAd || !reportReason || reportSubmitting) return;
+    setReportSubmitting(true);
+    try {
+      await reportBannerAd(reportAd.id, reportReason, reportDetails);
+      console.log("[BannerCarousel] report submitted for ad:", reportAd.id);
+      setReportAd(null);
+      setReportReason(null);
+      setReportDetails("");
+      Alert.alert(
+        "Report submitted",
+        "Thanks for helping keep Study Bully safe. Our team will review this content.",
+      );
+    } catch (e) {
+      console.log("[BannerCarousel] report submission failed:", e);
+      const msg = e instanceof Error ? e.message : "Something went wrong. Please try again.";
+      const friendly = /duplicate|already/i.test(msg)
+        ? "You've already reported this ad. Our team will review it."
+        : /not.?authenticated|jwt|auth/i.test(msg)
+          ? "Please sign in again to submit a report."
+          : msg;
+      Alert.alert("Couldn't submit report", friendly);
+    } finally {
+      setReportSubmitting(false);
+    }
+  }, [reportAd, reportReason, reportDetails, reportSubmitting]);
 
   const handleAdLongPress = useCallback((ad: BannerAd) => {
     if (user?.registeredVersion === "school" && ad.targetEdition === "school" && ad.achievementText) {
@@ -362,7 +410,7 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
                         <Text style={styles.ctaText}>TAP TO REACT • HOLD TO READ</Text>
                       </View>
                       {ad.reactions && ad.reactions.length > 0 && (
-                        <View style={styles.reactionBar}>
+                        <View style={[styles.reactionBar, styles.reactionBarWithReport]}>
                           {ad.reactions.slice(0, 5).map((reaction) => (
                             <View key={reaction.emoji} style={styles.reactionChip}>
                               <Text style={styles.reactionEmoji}>{reaction.emoji}</Text>
@@ -376,6 +424,17 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
                       )}
                     </View>
                   </View>
+                  <TouchableOpacity
+                    testID={`report-banner-${ad.id}`}
+                    onPress={() => openReportModal(ad)}
+                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                    style={styles.reportButton}
+                    accessibilityLabel="Report this banner ad"
+                    accessibilityRole="button"
+                  >
+                    <Flag color="#94A3B8" size={14} strokeWidth={2.5} />
+                    <Text style={styles.reportButtonText}>Report</Text>
+                  </TouchableOpacity>
                 </LinearGradient>
               </View>
               );
@@ -551,6 +610,113 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
                 </>
               );
             })()}
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={!!reportAd}
+        animationType="fade"
+        transparent={true}
+        onRequestClose={closeReportModal}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.reportModal} testID="report-banner-modal">
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Report this ad</Text>
+              <TouchableOpacity
+                testID="close-report-modal"
+                onPress={closeReportModal}
+                style={styles.closeBtn}
+                disabled={reportSubmitting}
+              >
+                <X color="#64748B" size={24} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.modalSubtitle}>
+              Let us know what's wrong. Reports are anonymous and reviewed by our team.
+            </Text>
+            <ScrollView
+              style={styles.reportReasonList}
+              contentContainerStyle={styles.reportReasonContent}
+              showsVerticalScrollIndicator={false}
+            >
+              {([
+                { id: "inappropriate", label: "Inappropriate or offensive content" },
+                { id: "bullying", label: "Bullying or threats" },
+                { id: "harassment", label: "Harassment" },
+                { id: "hate_speech", label: "Hate speech or discrimination" },
+                { id: "spam", label: "Spam or misleading" },
+                { id: "other", label: "Something else" },
+              ] as { id: BannerAdReportReason; label: string }[]).map((option) => {
+                const selected = reportReason === option.id;
+                return (
+                  <TouchableOpacity
+                    key={option.id}
+                    testID={`report-reason-${option.id}`}
+                    onPress={() => setReportReason(option.id)}
+                    activeOpacity={0.7}
+                    style={[
+                      styles.reportReasonRow,
+                      selected && styles.reportReasonRowSelected,
+                    ]}
+                    disabled={reportSubmitting}
+                  >
+                    <View
+                      style={[
+                        styles.reportRadio,
+                        selected && styles.reportRadioSelected,
+                      ]}
+                    >
+                      {selected ? <View style={styles.reportRadioDot} /> : null}
+                    </View>
+                    <Text
+                      style={[
+                        styles.reportReasonLabel,
+                        selected && styles.reportReasonLabelSelected,
+                      ]}
+                    >
+                      {option.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+              <TextInput
+                testID="report-details-input"
+                value={reportDetails}
+                onChangeText={setReportDetails}
+                placeholder="Add details (optional)"
+                placeholderTextColor="#94A3B8"
+                multiline
+                maxLength={500}
+                editable={!reportSubmitting}
+                style={styles.reportDetailsInput}
+              />
+            </ScrollView>
+            <View style={styles.reportActions}>
+              <TouchableOpacity
+                testID="report-cancel"
+                onPress={closeReportModal}
+                style={[styles.reportActionBtn, styles.reportActionBtnSecondary]}
+                disabled={reportSubmitting}
+              >
+                <Text style={styles.reportActionTextSecondary}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="report-submit"
+                onPress={() => void submitReport()}
+                style={[
+                  styles.reportActionBtn,
+                  styles.reportActionBtnPrimary,
+                  (!reportReason || reportSubmitting) && styles.reportActionBtnDisabled,
+                ]}
+                disabled={!reportReason || reportSubmitting}
+              >
+                <Text style={styles.reportActionTextPrimary}>
+                  {reportSubmitting ? "Submitting…" : "Submit report"}
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Modal>
@@ -969,5 +1135,131 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "800" as const,
     color: "#1E293B",
+  },
+  reactionBarWithReport: {
+    paddingRight: 72,
+  },
+  reportButton: {
+    position: "absolute" as const,
+    bottom: 8,
+    left: 8,
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 10,
+    backgroundColor: "rgba(255,255,255,0.85)",
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+  },
+  reportButtonText: {
+    fontSize: 10,
+    fontWeight: "700" as const,
+    color: "#64748B",
+    letterSpacing: 0.3,
+  },
+  reportModal: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    padding: 24,
+    width: "100%",
+    maxWidth: 420,
+    maxHeight: "85%",
+  },
+  reportReasonList: {
+    maxHeight: 380,
+  },
+  reportReasonContent: {
+    paddingVertical: 4,
+    gap: 8,
+  },
+  reportReasonRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: "#E2E8F0",
+    backgroundColor: "#F8FAFC",
+  },
+  reportReasonRowSelected: {
+    borderColor: "#3B82F6",
+    backgroundColor: "#EFF6FF",
+  },
+  reportRadio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: "#CBD5E1",
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  reportRadioSelected: {
+    borderColor: "#3B82F6",
+  },
+  reportRadioDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#3B82F6",
+  },
+  reportReasonLabel: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "600" as const,
+    color: "#334155",
+  },
+  reportReasonLabelSelected: {
+    color: "#1E40AF",
+  },
+  reportDetailsInput: {
+    marginTop: 12,
+    minHeight: 80,
+    maxHeight: 140,
+    borderWidth: 1.5,
+    borderColor: "#E2E8F0",
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 14,
+    color: "#1E293B",
+    backgroundColor: "#F8FAFC",
+    textAlignVertical: "top" as const,
+  },
+  reportActions: {
+    flexDirection: "row" as const,
+    gap: 10,
+    marginTop: 16,
+  },
+  reportActionBtn: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  reportActionBtnPrimary: {
+    backgroundColor: "#DC2626",
+  },
+  reportActionBtnSecondary: {
+    backgroundColor: "#F1F5F9",
+  },
+  reportActionBtnDisabled: {
+    opacity: 0.5,
+  },
+  reportActionTextPrimary: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    fontWeight: "800" as const,
+    letterSpacing: 0.3,
+  },
+  reportActionTextSecondary: {
+    color: "#475569",
+    fontSize: 15,
+    fontWeight: "700" as const,
   },
 });
