@@ -29,6 +29,9 @@ const APP_ICON = require("@/assets/images/study-bully-logo.png");
 
 const ACCENT = "#3B82F6";
 
+// Hide Google/Apple sign-up buttons but keep the underlying logic available for later.
+const SHOW_OAUTH_BUTTONS = false;
+
 export default function RegisterScreen() {
   const { theme, mode } = useTheme();
   const { signUpWithEmailPassword, updateProfile, signInWithOAuth } = useAuth();
@@ -329,12 +332,15 @@ export default function RegisterScreen() {
               </Text>
             </TouchableOpacity>
 
+            {SHOW_OAUTH_BUTTONS && (
             <View style={styles.dividerRow}>
               <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
               <Text style={[styles.dividerText, { color: theme.muted }]}>or continue with</Text>
               <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
             </View>
+            )}
 
+            {SHOW_OAUTH_BUTTONS && (
             <TouchableOpacity
               testID="registerGoogleBtn"
               style={[styles.oauthBtn, { backgroundColor: theme.surface2, borderColor: theme.border }]}
@@ -348,8 +354,9 @@ export default function RegisterScreen() {
               <GoogleGlyph size={18} />
               <Text style={[styles.oauthText, { color: theme.text }]}>Continue with Google</Text>
             </TouchableOpacity>
+            )}
 
-            {Platform.OS !== "android" && (
+            {SHOW_OAUTH_BUTTONS && Platform.OS !== "android" && (
               <TouchableOpacity
                 testID="registerAppleBtn"
                 style={[

@@ -25,6 +25,9 @@ import { useButtonSound } from "@/hooks/useButtonSound";
 
 const ACCENT = "#3B82F6";
 
+// Hide Google/Apple sign-in buttons but keep the underlying logic available for later.
+const SHOW_OAUTH_BUTTONS = false;
+
 export default function LoginScreen() {
   const { theme, mode } = useTheme();
   const { signInWithEmailPassword, signInWithOAuth } = useAuth();
@@ -143,12 +146,15 @@ export default function LoginScreen() {
             </Text>
           </TouchableOpacity>
 
+          {SHOW_OAUTH_BUTTONS && (
           <View style={styles.dividerRow}>
             <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
             <Text style={[styles.dividerText, { color: theme.muted }]}>or continue with</Text>
             <View style={[styles.dividerLine, { backgroundColor: theme.border }]} />
           </View>
+          )}
 
+          {SHOW_OAUTH_BUTTONS && (
           <TouchableOpacity
             testID="loginGoogleBtn"
             style={[styles.oauthBtn, { backgroundColor: theme.surface2, borderColor: theme.border }]}
@@ -162,8 +168,9 @@ export default function LoginScreen() {
             <GoogleGlyph size={18} />
             <Text style={[styles.oauthText, { color: theme.text }]}>Continue with Google</Text>
           </TouchableOpacity>
+          )}
 
-          {Platform.OS !== "android" && (
+          {SHOW_OAUTH_BUTTONS && Platform.OS !== "android" && (
             <TouchableOpacity
               testID="loginAppleBtn"
               style={[styles.oauthBtn, { backgroundColor: mode === "dark" ? "#FFFFFF" : "#000000", borderColor: mode === "dark" ? "#FFFFFF" : "#000000", marginTop: 10 }]}
