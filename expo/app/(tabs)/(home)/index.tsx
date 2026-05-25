@@ -59,7 +59,7 @@ export default function HomeScreen() {
           achievementText:
             "Scored 100% on my Math final exam! Hard work and dedication really pays off. So proud of this moment!",
           userProfileImage:
-            "https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?w=400&h=400&fit=crop",
+            "https://images.unsplash.com/photo-1531123897727-8f129e1688ce?w=400&h=400&fit=crop",
           userName: "Emma S.",
           parentApprovalName: "Linda S.",
           reactions: [
@@ -80,7 +80,7 @@ export default function HomeScreen() {
           achievementText:
             "Won first place at the Science Fair with my solar energy project! Thanks to everyone who supported me on this journey.",
           userProfileImage:
-            "https://images.unsplash.com/photo-1596464716127-f2a82984de30?w=400&h=400&fit=crop",
+            "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=400&h=400&fit=crop",
           userName: "James R.",
           parentApprovalName: "Michael R.",
           reactions: [
@@ -101,7 +101,7 @@ export default function HomeScreen() {
           achievementText:
             "Made honor roll this semester with straight A's! Consistency and focus made all the difference. Keep pushing forward!",
           userProfileImage:
-            "https://images.unsplash.com/photo-1591260064928-5290c8f90949?w=400&h=400&fit=crop",
+            "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400&h=400&fit=crop",
           userName: "Sophia M.",
           parentApprovalName: "Karen M.",
           reactions: [

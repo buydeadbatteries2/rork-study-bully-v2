@@ -357,15 +357,7 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
                       {!!ad.userName && (
                         <Text style={styles.achievementName}>- {ad.userName}</Text>
                       )}
-                      {!!ad.parentApprovalName && (
-                        <Text style={styles.parentApprovalText}>Approved by: {(() => {
-                          const parts = ad.parentApprovalName.trim().split(/\s+/);
-                          if (parts.length >= 2) {
-                            return `${parts[0]} ${parts[parts.length - 1][0]}.`;
-                          }
-                          return parts[0];
-                        })()}</Text>
-                      )}
+                      {/* Parental approval intentionally hidden on banner for 13-17 school edition users. Data still preserved in ad.parentApprovalName. */}
                       <View style={styles.achievementCta}>
                         <Text style={styles.ctaText}>TAP TO REACT • HOLD TO READ</Text>
                       </View>
