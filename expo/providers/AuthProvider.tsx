@@ -215,6 +215,15 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
   const signInInFlightRef = useRef<boolean>(false);
   const initStartedRef = useRef<boolean>(false);
+  // Tracks the most recent successful sign-in. Used to ignore spurious
+  // SIGNED_OUT / null-session events that fire from background Supabase
+  // refresh-token recovery calls right after the user signs in. Without
+  // this, any transient auth blip after login wipes the user and forces
+  // them back to the welcome screen — creating a sign-in loop.
+  const lastSignedInAtRef = useRef<number>(0);
+  // Recovery lock — prevents re-entrant clears when multiple sources
+  // emit SIGNED_OUT in quick succession.
+  const isClearingAuthRef = useRef<boolean>(false);
 
 
   const persistProfile = useCallback(async (nextUser: UserProfile | null) => {
@@ -432,14 +441,49 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
           const reason = event === "TOKEN_REFRESHED"
             ? "TOKEN_REFRESHED with null session"
             : "SIGNED_OUT event received";
-          console.log("[AuthProvider]", reason, "— clearing auth state");
+
+          // Ignore spurious SIGNED_OUT events that fire while a sign-in is
+          // in-flight or immediately after a successful sign-in. These come
+          // from background scope-local signOut calls (refresh-token recovery,
+          // RevenueCat, etc.) that incorrectly look like real sign-outs.
+          if (signInInFlightRef.current) {
+            console.log("[AuthProvider] ignoring", reason, "— sign-in in flight");
+            return;
+          }
+          const msSinceSignIn = Date.now() - lastSignedInAtRef.current;
+          if (lastSignedInAtRef.current > 0 && msSinceSignIn < 15_000) {
+            console.log("[AuthProvider] ignoring", reason, `— recent sign-in (${msSinceSignIn}ms ago)`);
+            return;
+          }
+          if (isClearingAuthRef.current) {
+            console.log("[AuthProvider] ignoring", reason, "— auth clear already in progress");
+            return;
+          }
+
+          console.log("[AuthProvider]", reason, "— verifying before clearing auth state");
+          isClearingAuthRef.current = true;
           setTimeout(() => {
             void (async () => {
-              if (!isMounted) return;
-              await handleRefreshTokenRecovery(reason);
-              setUser(null);
-              setSession(null);
-              await AsyncStorage.removeItem(PROFILE_STORAGE_KEY);
+              try {
+                if (!isMounted) return;
+                // Double-check there really is no valid session before wiping
+                // the user. This guards against transient scope:"local"
+                // signOuts that fire SIGNED_OUT but leave the real session
+                // intact.
+                const verifySession = await getSafeSession();
+                if (verifySession) {
+                  console.log("[AuthProvider] verified session still exists — keeping auth state");
+                  if (isMounted) setSession(verifySession);
+                  return;
+                }
+                await handleRefreshTokenRecovery(reason);
+                if (!isMounted) return;
+                setUser(null);
+                setSession(null);
+                await AsyncStorage.removeItem(PROFILE_STORAGE_KEY);
+              } finally {
+                isClearingAuthRef.current = false;
+              }
             })();
           }, 0);
           return;
@@ -653,6 +697,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
           console.log("[AuthProvider] post-signIn redirect -> /");
           router.replace("/");
         }
+        lastSignedInAtRef.current = Date.now();
       }
       } catch (err) {
         signInFailed = true;
@@ -742,6 +787,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
         } else {
           router.replace("/");
         }
+        lastSignedInAtRef.current = Date.now();
       } finally {
         setTimeout(() => {
           signInInFlightRef.current = false;
@@ -824,6 +870,9 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
 
   const signOut = useCallback(async () => {
     console.log("[AuthProvider] signOut");
+    // Reset the recent-sign-in guard so the auth-state listener will honor
+    // the resulting SIGNED_OUT event instead of ignoring it.
+    lastSignedInAtRef.current = 0;
     await safeSignOut("manual sign out");
     setUser(null);
     setSession(null);
