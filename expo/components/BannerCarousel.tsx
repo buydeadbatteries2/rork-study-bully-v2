@@ -450,7 +450,7 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
                   resizeMode="cover"
                 />
                 <LinearGradient
-                  colors={['transparent', 'rgba(0,0,0,0.65)']}
+                  colors={['rgba(0,0,0,0.65)', 'transparent']}
                   style={[styles.bannerOverlay, { borderRadius }]}
                 />
                 <View style={styles.bannerProfileRow}>
@@ -793,14 +793,14 @@ const styles = StyleSheet.create({
   },
   bannerOverlay: {
     position: "absolute",
-    bottom: 0,
+    top: 0,
     left: 0,
     right: 0,
-    height: "50%",
+    height: "45%",
   },
   bannerProfileRow: {
     position: "absolute",
-    bottom: 12,
+    top: 12,
     left: 14,
     flexDirection: "row",
     alignItems: "center",

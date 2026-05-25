@@ -3026,7 +3026,7 @@ export default function ProfileScreen() {
               contentContainerStyle={styles.legalScrollContent}
               showsVerticalScrollIndicator={false}
             >
-              <Text style={[styles.legalUpdated, { color: theme.muted }]}>Last updated: April 5, 2026</Text>
+              <Text style={[styles.legalUpdated, { color: theme.muted }]}>Last updated: May 25, 2026</Text>
 
               <Text style={[styles.legalSectionTitle, { color: theme.text }]}>1. Acceptance of Terms</Text>
               <Text style={[styles.legalText, { color: theme.muted }]}>
@@ -3065,7 +3065,7 @@ export default function ProfileScreen() {
 
               <Text style={[styles.legalSectionTitle, { color: theme.text }]}>7. Advertising & Banner Ads</Text>
               <Text style={[styles.legalText, { color: theme.muted }]}>
-                Users may purchase advertising (banner ad) space within the App to celebrate achievements. All advertisements must comply with our content guidelines and are subject to review and approval. We reserve the right to reject, remove, or modify any advertisement at our sole discretion. Purchased ads are displayed to all registered users within the same edition on the scheduled date. Ad pricing, availability, scheduling, and display duration are subject to change. Users may react to ads; reaction data is collected and displayed to ad purchasers. For School Age Edition users, all ad purchases require verified adult/guardian approval. Ad transactions are recorded and visible in the user's transaction history. Study Bully is not responsible for the content of user-submitted advertisements beyond initial review.
+                Users may purchase advertising (banner ad) space within the App to celebrate achievements. All advertisements must comply with our content guidelines and are subject to review and approval. We reserve the right to reject, remove, or modify any advertisement at our sole discretion. Purchased ads are displayed to all registered users within the same edition on the scheduled date. Ad pricing, availability, scheduling, and display duration are subject to change. Users may react to ads; reaction data is collected and displayed to ad purchasers. For School Age Edition users, all ad purchases require verified adult/guardian approval. Ad transactions are recorded and visible in the user's transaction history. Study Bully is not responsible for the content of user-submitted advertisements beyond initial review.{"\n\n"}For the College Years and Careers editions (users 18 and older), your profile image and display name are overlaid on the upper-left area of your purchased banner ad so other users in the same edition can see who is advertising. By purchasing ad space in these editions, you grant Study Bully a limited, non-exclusive license to display your profile image and display name in this manner for the duration of the ad's scheduled display. You represent that you have the right to display the profile image you have uploaded. You may update or replace your profile image at any time from your profile settings; updates will apply to future ad impressions. Sample/demonstration banner ads shown when no real ads are scheduled may include placeholder profile images and, on College Years and Careers editions, link by default to www.ndstriistudios.com for illustration purposes only.
               </Text>
 
               <Text style={[styles.legalSectionTitle, { color: theme.text }]}>8. User Content & Conduct</Text>
@@ -3168,7 +3168,7 @@ export default function ProfileScreen() {
               contentContainerStyle={styles.legalScrollContent}
               showsVerticalScrollIndicator={false}
             >
-              <Text style={[styles.legalUpdated, { color: theme.muted }]}>Last updated: April 5, 2026</Text>
+              <Text style={[styles.legalUpdated, { color: theme.muted }]}>Last updated: May 25, 2026</Text>
 
               <Text style={[styles.legalSectionTitle, { color: theme.text }]}>1. Information We Collect</Text>
               <Text style={[styles.legalText, { color: theme.muted }]}>
@@ -3197,7 +3197,7 @@ export default function ProfileScreen() {
 
               <Text style={[styles.legalSectionTitle, { color: theme.text }]}>6. Advertising & Banner Ad Data</Text>
               <Text style={[styles.legalText, { color: theme.muted }]}>
-                When users purchase banner ads, we collect and store: the achievement text, optional image, target grade level, scheduled display date, purchaser identity, and payment information. Purchased ads are displayed to all users registered to the same edition on the scheduled date. We collect reaction data (emoji reactions and counts) from users who interact with displayed ads. This reaction data is visible to the ad purchaser in their transaction history. Ad content is reviewed before display but Study Bully does not guarantee the accuracy of user-submitted achievement claims.
+                When users purchase banner ads, we collect and store: the achievement text, optional image, target grade level, scheduled display date, purchaser identity, and payment information. Purchased ads are displayed to all users registered to the same edition on the scheduled date. We collect reaction data (emoji reactions and counts) from users who interact with displayed ads. This reaction data is visible to the ad purchaser in their transaction history. Ad content is reviewed before display but Study Bully does not guarantee the accuracy of user-submitted achievement claims.{"\n\n"}For College Years and Careers edition (18+) banner ads, your account profile image and display name are rendered on the upper-left of your purchased banner so other users in the same edition can identify the advertiser. The profile image displayed is the same image you have uploaded to your Study Bully profile and is not a separate copy; updating your profile image automatically updates the image shown on your future ad impressions. We do not display profile images on School Age Edition (13–17) banner ads. Sample/demonstration banner ads shown when no real ads are scheduled may include placeholder/sample profile images and link to www.ndstriistudios.com by default; these samples are illustrative and are not associated with any real user.
               </Text>
 
               <Text style={[styles.legalSectionTitle, { color: theme.text }]}>6A. Reminder Persona, Sparring Partner & Battle Data</Text>
