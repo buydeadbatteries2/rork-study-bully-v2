@@ -472,7 +472,7 @@ security definer
 set search_path = public
 as $$
   select * from public.banner_ads
-    where scheduled_date = any (p_dates)
+    where scheduled_date = any (select d::text from unnest(p_dates) d)
       and status in ('active','pending')
       and is_active = true
     order by created_at desc;
