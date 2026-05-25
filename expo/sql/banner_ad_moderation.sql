@@ -71,7 +71,7 @@ create index if not exists banner_ads_moderation_status_idx on public.banner_ads
 create table if not exists public.banner_ad_strikes (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  ad_id uuid not null references public.banner_ads(id) on delete cascade,
+  ad_id text not null references public.banner_ads(id) on delete cascade,
   reason text not null default 'reports_threshold',
   report_count integer not null,
   created_at timestamptz not null default now(),
@@ -95,7 +95,7 @@ create table if not exists public.banner_ad_purchase_blocks (
   blocked_until timestamptz,
   is_permanent boolean not null default false,
   reason text not null default 'reports_threshold',
-  triggering_ad_id uuid references public.banner_ads(id) on delete set null,
+  triggering_ad_id text references public.banner_ads(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   created_by uuid references auth.users(id) on delete set null,
@@ -200,8 +200,12 @@ create trigger banner_ads_enforce_purchase_block
 -- 7. Core: replace report_banner_ad RPC with full moderation logic
 -- =============================================================================
 
+-- Drop earlier uuid-typed signature(s) so we can replace cleanly.
+drop function if exists public.report_banner_ad(uuid, text, text);
+drop function if exists public.report_banner_ad(text, text, text);
+
 create or replace function public.report_banner_ad(
-  p_ad_id uuid,
+  p_ad_id text,
   p_reason text,
   p_details text default null
 )
@@ -311,7 +315,7 @@ begin
       v_refund_amount,
       'ad_moderation_refund',
       'banner_ad_moderation',
-      'mod_refund_' || p_ad_id::text,
+      'mod_refund_' || p_ad_id,
       'credit',
       jsonb_build_object('ad_id', p_ad_id, 'scheduled_date', v_ad.scheduled_date,
                          'report_count', v_distinct_reporters)
@@ -381,8 +385,8 @@ begin
 end;
 $$;
 
-revoke all on function public.report_banner_ad(uuid, text, text) from public;
-grant execute on function public.report_banner_ad(uuid, text, text) to authenticated;
+revoke all on function public.report_banner_ad(text, text, text) from public;
+grant execute on function public.report_banner_ad(text, text, text) to authenticated;
 
 -- =============================================================================
 -- 8. Admin-friendly view: reports per ad with reporter info

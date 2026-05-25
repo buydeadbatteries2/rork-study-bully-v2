@@ -13,7 +13,7 @@
 -- ---- Table -------------------------------------------------------------------
 create table if not exists public.banner_ad_reports (
   id uuid primary key default gen_random_uuid(),
-  ad_id uuid not null references public.banner_ads(id) on delete cascade,
+  ad_id text not null references public.banner_ads(id) on delete cascade,
   reporter_user_id uuid not null references auth.users(id) on delete cascade,
   reason text not null,
   details text,
@@ -81,8 +81,12 @@ drop policy if exists "banner_ad_reports_no_delete"
 -- ---- RPC: report_banner_ad ---------------------------------------------------
 -- SECURITY DEFINER so we can guarantee server-side validation, dedupe, and
 -- consistent error messages regardless of RLS edge cases.
+-- Drop any previous signature(s) so we can change the parameter type cleanly.
+drop function if exists public.report_banner_ad(uuid, text, text);
+drop function if exists public.report_banner_ad(text, text, text);
+
 create or replace function public.report_banner_ad(
-  p_ad_id uuid,
+  p_ad_id text,
   p_reason text,
   p_details text default null
 )
@@ -157,5 +161,5 @@ begin
 end;
 $$;
 
-revoke all on function public.report_banner_ad(uuid, text, text) from public;
-grant execute on function public.report_banner_ad(uuid, text, text) to authenticated;
+revoke all on function public.report_banner_ad(text, text, text) from public;
+grant execute on function public.report_banner_ad(text, text, text) to authenticated;
