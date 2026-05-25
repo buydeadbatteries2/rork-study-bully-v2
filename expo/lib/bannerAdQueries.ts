@@ -17,6 +17,9 @@ export type BannerAdRow = {
   user_profile_image: string | null;
   user_name: string | null;
   parent_approval_name: string | null;
+  bully_bucks_cost?: number | null;
+  is_active?: boolean | null;
+  moderation_status?: string | null;
 };
 
 export type BannerAdReactionRow = {
@@ -75,6 +78,7 @@ export async function fetchTodayActiveAds(date: string): Promise<BannerAdRow[]> 
     .select("*")
     .eq("scheduled_date", date)
     .eq("status", "active")
+    .eq("is_active", true)
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -94,6 +98,7 @@ export async function fetchTodayAllAds(dates: string[]): Promise<BannerAdRow[]> 
     .select("*")
     .in("scheduled_date", uniqueDates)
     .in("status", ["active", "pending"])
+    .eq("is_active", true)
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -149,6 +154,7 @@ export async function insertBannerAd(ad: {
   user_profile_image?: string;
   user_name?: string;
   parent_approval_name?: string;
+  bully_bucks_cost?: number;
 }): Promise<BannerAdRow> {
   const cleanAd: Record<string, unknown> = {
     id: uuidv4(),
@@ -163,6 +169,7 @@ export async function insertBannerAd(ad: {
     user_profile_image: ad.user_profile_image ?? null,
     user_name: ad.user_name ?? null,
     parent_approval_name: ad.parent_approval_name ?? null,
+    bully_bucks_cost: ad.bully_bucks_cost ?? 0,
   };
 
   console.log("[bannerAdQueries] insertBannerAd payload:", JSON.stringify(cleanAd));
@@ -307,6 +314,25 @@ export type BannerAdReportReason =
   | "spam"
   | "hate_speech"
   | "other";
+
+export async function isUserAdPurchaseBlocked(userId: string): Promise<{ blocked: boolean; until: string | null; permanent: boolean; reason: string | null } > {
+  console.log("[bannerAdQueries] isUserAdPurchaseBlocked", userId);
+  const { data, error } = await supabase
+    .from("banner_ad_purchase_blocks")
+    .select("blocked_until,is_permanent,reason")
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) {
+    console.log("[bannerAdQueries] isUserAdPurchaseBlocked error:", error);
+    return { blocked: false, until: null, permanent: false, reason: null };
+  }
+  if (!data) return { blocked: false, until: null, permanent: false, reason: null };
+  const permanent = !!data.is_permanent;
+  const untilStr = data.blocked_until as string | null;
+  const stillActive = permanent || (untilStr ? new Date(untilStr).getTime() > Date.now() : false);
+  return { blocked: stillActive, until: untilStr, permanent, reason: (data.reason as string) ?? null };
+}
 
 export type BannerAdReportRow = {
   id: string;

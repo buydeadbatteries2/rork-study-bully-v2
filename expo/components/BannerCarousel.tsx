@@ -143,11 +143,15 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
     } catch (e) {
       console.log("[BannerCarousel] report submission failed:", e);
       const msg = e instanceof Error ? e.message : "Something went wrong. Please try again.";
-      const friendly = /duplicate|already/i.test(msg)
+      const friendly = /already_reported|duplicate|already/i.test(msg)
         ? "You've already reported this ad. Our team will review it."
-        : /not.?authenticated|jwt|auth/i.test(msg)
-          ? "Please sign in again to submit a report."
-          : msg;
+        : /reporter_blocked/i.test(msg)
+          ? "Your reporting privileges have been paused. Please contact support if you believe this is a mistake."
+          : /cannot_report_own_ad/i.test(msg)
+            ? "You can't report your own ad."
+            : /not.?authenticated|jwt|auth/i.test(msg)
+              ? "Please sign in again to submit a report."
+              : msg;
       Alert.alert("Couldn't submit report", friendly);
     } finally {
       setReportSubmitting(false);

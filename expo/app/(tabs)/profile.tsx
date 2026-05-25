@@ -1040,6 +1040,7 @@ export default function ProfileScreen() {
     } catch (e) {
       console.log("[Profile] Purchase error:", e);
       const message = e instanceof Error ? e.message : "Please try again";
+      const isBlocked = /ad_purchase_blocked/i.test(message);
       if (didSpend && completedCount === 0) {
         try {
           await creditBullyBucks({
@@ -1055,6 +1056,11 @@ export default function ProfileScreen() {
       }
       if (completedCount > 0) {
         Alert.alert("Purchase Partially Completed", `Scheduled ${completedCount} of ${selectedDates.length} day(s). ${message}`);
+      } else if (isBlocked) {
+        Alert.alert(
+          "Ad purchases paused",
+          "Your account is currently blocked from purchasing ad space due to prior moderation. Please contact support if you believe this is a mistake.",
+        );
       } else {
         Alert.alert("Purchase Failed", message);
       }

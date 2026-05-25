@@ -1689,6 +1689,7 @@ export const [DataProvider, useData] = createContextHook(() => {
           user_profile_image: input.userProfileImage,
           user_name: input.userName,
           parent_approval_name: input.parentApprovalName,
+          bully_bucks_cost: input.pricePerDay,
         });
 
         const newAd = rowToBannerAd(row, []);
