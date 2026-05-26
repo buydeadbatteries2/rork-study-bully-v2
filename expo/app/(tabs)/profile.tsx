@@ -1211,6 +1211,28 @@ export default function ProfileScreen() {
             />
           </View>
 
+          {(user?.registeredVersion === "school" || user?.registeredVersion === "adult") && (
+            <View style={styles.fieldGroup}>
+              <Text style={[styles.label, { color: theme.muted }]}>Registered Email Address</Text>
+              <TextInput
+                testID="profileRegisteredEmail"
+                value={user?.email ?? ""}
+                editable={false}
+                selectTextOnFocus={false}
+                style={[
+                  styles.input,
+                  styles.readOnlyInput,
+                  { color: theme.muted, backgroundColor: theme.surface2, borderColor: theme.border },
+                ]}
+                placeholder="Registered email"
+                placeholderTextColor={theme.muted}
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+              <Text style={[styles.fieldHint, { color: theme.muted }]}>Your registered email is tied to your account and cannot be changed here.</Text>
+            </View>
+          )}
+
           {!!user?.dateOfBirth && (
             <View style={styles.fieldGroup}>
               <Text style={[styles.label, { color: theme.muted }]}>Date of Birth</Text>
@@ -3725,6 +3747,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 15,
     fontWeight: "600",
+  },
+  readOnlyInput: {
+    opacity: 0.72,
   },
   textArea: {
     borderWidth: 1,
