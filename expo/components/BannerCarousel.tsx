@@ -312,7 +312,11 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
         snapToAlignment="center"
         contentContainerStyle={styles.scrollContent}
       >
-        {ads.map((ad, _index) => (
+        {ads.map((ad, _index) => {
+          const isSampleAd = ad.userId === "demo" || ad.id.startsWith("sample-");
+          const isPaidImageAd = (ad.targetEdition === "college" || ad.targetEdition === "careers" || ad.targetEdition === "adult") && !!ad.imageUrl && !isSampleAd;
+
+          return (
           <Pressable
             key={ad.id}
             testID={`banner-ad-${ad.id}`}
@@ -321,6 +325,7 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
             delayLongPress={300}
             style={({ pressed }) => [
               styles.bannerWrapper,
+              isPaidImageAd && styles.paidBannerWrapper,
               { opacity: pressed ? 0.9 : 1 },
             ]}
           >
@@ -442,43 +447,79 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
                 </LinearGradient>
               </View>
               );
-            })() : (ad.targetEdition === "college" || ad.targetEdition === "careers" || ad.targetEdition === "adult") && ad.imageUrl ? (
-              <View style={[styles.bannerImageContainer, { borderRadius }]}>
-                <Image
-                  source={{ uri: ad.imageUrl }}
-                  style={[styles.bannerImage, { borderRadius }]}
-                  resizeMode="cover"
-                />
-                <LinearGradient
-                  colors={['rgba(0,0,0,0.72)', 'rgba(0,0,0,0.28)', 'transparent']}
-                  style={[styles.bannerOverlay, { borderRadius }]}
-                  pointerEvents="none"
-                />
-                <View style={styles.bannerProfileRow} pointerEvents="none">
-                  <View style={styles.bannerProfileImageBorder}>
-                    {ad.userProfileImage ? (
-                      <Image
-                        source={{ uri: ad.userProfileImage }}
-                        style={styles.bannerProfileImage}
-                        resizeMode="cover"
-                      />
-                    ) : (
+            })() : (ad.targetEdition === "college" || ad.targetEdition === "careers" || ad.targetEdition === "adult") && ad.imageUrl ? (() => {
+              const posterName = ad.userName?.trim() || "Study Bully user";
+
+              return (
+              <View style={styles.paidBannerCard}>
+                <View style={[styles.bannerImageContainer, { borderRadius }]}> 
+                  <Image
+                    source={{ uri: ad.imageUrl }}
+                    style={[styles.bannerImage, { borderRadius }]}
+                    resizeMode="cover"
+                  />
+                  {isSampleAd ? (
+                    <>
                       <LinearGradient
-                        colors={["#111827", "#374151"]}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={styles.bannerProfileFallback}
-                      >
-                        <Text style={styles.bannerProfileFallbackText}>
-                          {(ad.userName?.trim().charAt(0) ?? "U").toUpperCase()}
-                        </Text>
-                      </LinearGradient>
-                    )}
-                  </View>
-                  <Text style={styles.bannerProfileName}>{ad.userName?.trim() || "Study Bully user"}</Text>
+                        colors={['rgba(0,0,0,0.72)', 'rgba(0,0,0,0.28)', 'transparent']}
+                        style={[styles.bannerOverlay, { borderRadius }]}
+                        pointerEvents="none"
+                      />
+                      <View style={styles.bannerProfileRow} pointerEvents="none">
+                        <View style={styles.bannerProfileImageBorder}>
+                          {ad.userProfileImage ? (
+                            <Image
+                              source={{ uri: ad.userProfileImage }}
+                              style={styles.bannerProfileImage}
+                              resizeMode="cover"
+                            />
+                          ) : (
+                            <LinearGradient
+                              colors={["#111827", "#374151"]}
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 1, y: 1 }}
+                              style={styles.bannerProfileFallback}
+                            >
+                              <Text style={styles.bannerProfileFallbackText}>
+                                {(posterName.charAt(0) || "U").toUpperCase()}
+                              </Text>
+                            </LinearGradient>
+                          )}
+                        </View>
+                        <Text style={styles.bannerProfileName}>{posterName}</Text>
+                      </View>
+                    </>
+                  ) : null}
                 </View>
+
+                {!isSampleAd ? (
+                  <View style={styles.paidBannerPosterBlock} pointerEvents="none">
+                    <View style={styles.paidBannerPosterImageBorder}>
+                      {ad.userProfileImage ? (
+                        <Image
+                          source={{ uri: ad.userProfileImage }}
+                          style={styles.paidBannerPosterImage}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <LinearGradient
+                          colors={["#111827", "#374151"]}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={styles.paidBannerPosterFallback}
+                        >
+                          <Text style={styles.paidBannerPosterFallbackText}>
+                            {(posterName.charAt(0) || "U").toUpperCase()}
+                          </Text>
+                        </LinearGradient>
+                      )}
+                    </View>
+                    <Text style={styles.paidBannerPosterName} numberOfLines={1}>{posterName}</Text>
+                  </View>
+                ) : null}
               </View>
-            ) : (
+              );
+            })() : (
               <Image
                 source={{ uri: ad.imageUrl }}
                 style={[styles.bannerImage, { borderRadius }]}
@@ -486,7 +527,8 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
               />
             )}
           </Pressable>
-        ))}
+          );
+        })}
       </Animated.ScrollView>
 
       {ads.length > 1 && (
@@ -793,13 +835,19 @@ const styles = StyleSheet.create({
     width: BANNER_WIDTH,
     height: BANNER_HEIGHT,
   },
+  paidBannerWrapper: {
+    height: BANNER_HEIGHT + 88,
+  },
+  paidBannerCard: {
+    width: "100%",
+  },
   bannerImage: {
     width: "100%",
     height: "100%",
   },
   bannerImageContainer: {
     width: "100%",
-    height: "100%",
+    height: BANNER_HEIGHT,
     position: "relative",
     overflow: "hidden",
   },
@@ -860,6 +908,52 @@ const styles = StyleSheet.create({
     textShadowColor: "rgba(0,0,0,0.5)",
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
+  },
+  paidBannerPosterBlock: {
+    alignItems: "flex-start" as const,
+    alignSelf: "flex-start" as const,
+    marginTop: 10,
+    marginLeft: 2,
+    maxWidth: 96,
+  },
+  paidBannerPosterImageBorder: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+    overflow: "hidden",
+    backgroundColor: "#111827",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 6,
+    elevation: 6,
+  },
+  paidBannerPosterImage: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 24,
+  },
+  paidBannerPosterFallback: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 24,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  paidBannerPosterFallbackText: {
+    color: "#FFFFFF",
+    fontSize: 20,
+    fontWeight: "900" as const,
+  },
+  paidBannerPosterName: {
+    marginTop: 4,
+    maxWidth: 110,
+    fontSize: 12,
+    fontWeight: "800" as const,
+    color: "#111827",
+    textAlign: "center" as const,
   },
   pagination: {
     flexDirection: "row",
