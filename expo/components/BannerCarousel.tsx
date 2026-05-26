@@ -797,6 +797,8 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: "45%",
+    zIndex: 5,
+    elevation: 5,
   },
   bannerProfileRow: {
     position: "absolute",
@@ -805,6 +807,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
+    zIndex: 10,
+    elevation: 10,
   },
   bannerProfileImageBorder: {
     width: 40,
