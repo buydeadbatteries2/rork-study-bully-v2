@@ -442,7 +442,7 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
                 </LinearGradient>
               </View>
               );
-            })() : (ad.targetEdition === "college" || ad.targetEdition === "careers") && ad.userProfileImage && ad.imageUrl ? (
+            })() : (ad.targetEdition === "college" || ad.targetEdition === "careers" || ad.targetEdition === "adult") && ad.userProfileImage && ad.imageUrl ? (
               <View style={[styles.bannerImageContainer, { borderRadius }]}>
                 <Image
                   source={{ uri: ad.imageUrl }}

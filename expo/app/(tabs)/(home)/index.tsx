@@ -118,7 +118,9 @@ export default function HomeScreen() {
         ? "college"
         : user?.registeredVersion === "careers"
           ? "careers"
-          : undefined;
+          : user?.registeredVersion === "adult"
+            ? "adult"
+            : undefined;
 
     return [
       {
