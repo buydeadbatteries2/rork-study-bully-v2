@@ -2,7 +2,7 @@ import React, { useMemo } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { Stack, router } from "expo-router";
 import { Flame, Plus, Target, Trophy, Zap } from "lucide-react-native";
-import { Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import BannerCarousel from "@/components/BannerCarousel";
 import BattleMarquee from "@/components/BattleMarquee";
@@ -15,7 +15,7 @@ import { useButtonSound } from "@/hooks/useButtonSound";
 export default function HomeScreen() {
   const { user } = useAuth();
   const { theme, mode } = useTheme();
-  const { quizzes, results, streakCount, getTodayBannerAds } = useData();
+  const { quizzes, results, streakCount, getTodayBannerAds, bannerAdsLoaded } = useData();
   const { playTap, playNavigate } = useButtonSound();
 
   const allTodayAds = useMemo(() => getTodayBannerAds(), [getTodayBannerAds]);
@@ -162,8 +162,9 @@ export default function HomeScreen() {
     ];
   }, [user?.registeredVersion]);
 
-  const displayBanners = todayAds.length > 0 ? todayAds : sampleBanners;
-  const isShowingSamples = todayAds.length === 0;
+  const shouldShowSampleBanners = bannerAdsLoaded && todayAds.length === 0;
+  const displayBanners = todayAds.length > 0 ? todayAds : shouldShowSampleBanners ? sampleBanners : [];
+  const isShowingSamples = shouldShowSampleBanners;
 
   const stats = useMemo(() => {
     const completed = results.length;
@@ -288,7 +289,14 @@ export default function HomeScreen() {
               </TouchableOpacity>
             </View>
           )}
-          <BannerCarousel ads={displayBanners} borderRadius={16} />
+          {displayBanners.length > 0 ? (
+            <BannerCarousel ads={displayBanners} borderRadius={16} />
+          ) : (
+            <View style={[styles.bannerLoadingCard, { backgroundColor: theme.surface, borderColor: theme.border }]}> 
+              <ActivityIndicator color={theme.accent} />
+              <Text style={[styles.bannerLoadingText, { color: theme.muted }]}>Checking today&apos;s banner ads…</Text>
+            </View>
+          )}
         </View>
 
         <BattleMarquee />
@@ -476,6 +484,18 @@ const styles = StyleSheet.create({
   },
   bannerSection: {
     marginBottom: 4,
+  },
+  bannerLoadingCard: {
+    minHeight: 220,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+  bannerLoadingText: {
+    fontSize: 13,
+    fontWeight: "600",
   },
   sampleBadgeRow: {
     flexDirection: "row",
