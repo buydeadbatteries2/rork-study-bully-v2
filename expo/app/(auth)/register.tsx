@@ -99,6 +99,12 @@ export default function RegisterScreen() {
     }
   }, [ageConfirmed, signInWithOAuth, appVersion, persistLearningPathToProfile]);
 
+  const getSelectedRegistrationVersion = useCallback(async (): Promise<"school" | "adult"> => {
+    const storedPath = (await AsyncStorage.getItem(LEARNING_PATH_STORAGE_KEY)) as LearningPath | null;
+    const learningPath: LearningPath = storedPath ?? (appVersion === "school" ? "teen_path" : "adult_path");
+    return learningPath === "teen_path" ? "school" : "adult";
+  }, [appVersion]);
+
   const onCreate = useCallback(async () => {
     const now = Date.now();
     if (now - lastCreateTapRef.current < 3000) {
@@ -126,11 +132,12 @@ export default function RegisterScreen() {
 
     try {
       setIsLoading(true);
-      console.log("[Register] Starting signUp");
+      const selectedVersion = await getSelectedRegistrationVersion();
+      console.log("[Register] Starting signUp", { selectedVersion });
       const signUpSession = await signUpWithEmailPassword({
         email: email.trim(),
         password,
-        version: appVersion,
+        version: selectedVersion,
       });
       console.log("[Register] signUp completed", {
         hasSession: Boolean(signUpSession),
@@ -145,8 +152,8 @@ export default function RegisterScreen() {
         const userId = (await getSafeSession())?.user?.id;
         if (userId) {
           const storedPath = (await AsyncStorage.getItem(LEARNING_PATH_STORAGE_KEY)) as LearningPath | null;
-          const learningPath: LearningPath = storedPath ?? (appVersion === "school" ? "teen_path" : "adult_path");
-          const resolvedVersion = learningPath === "teen_path" ? "school" : "adult";
+          const learningPath: LearningPath = storedPath ?? (selectedVersion === "school" ? "teen_path" : "adult_path");
+          const resolvedVersion = selectedVersion;
           const row: Record<string, unknown> = {
             id: userId,
             email: email.trim(),
@@ -161,6 +168,11 @@ export default function RegisterScreen() {
             console.log("[Register] Profile upsert error:", upsertError.message);
           } else {
             console.log("[Register] Initial profile saved");
+            await updateProfile({
+              displayName: row.display_name as string,
+              registeredVersion: resolvedVersion,
+              role: resolvedVersion === "adult" ? "Adult" : "Pupil",
+            });
           }
         }
       } catch (sbErr) {
@@ -174,7 +186,7 @@ export default function RegisterScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [email, password, confirmPassword, ageConfirmed, displayName, signUpWithEmailPassword, updateProfile, appVersion]);
+  }, [email, password, confirmPassword, ageConfirmed, displayName, signUpWithEmailPassword, updateProfile, getSelectedRegistrationVersion]);
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>

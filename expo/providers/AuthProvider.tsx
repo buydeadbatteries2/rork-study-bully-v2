@@ -214,6 +214,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
   const [session, setSession] = useState<Session | null>(null);
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
   const signInInFlightRef = useRef<boolean>(false);
+  const onboardingRedirectInFlightRef = useRef<boolean>(false);
   const initStartedRef = useRef<boolean>(false);
   // Tracks the most recent successful sign-in. Used to ignore spurious
   // SIGNED_OUT / null-session events that fire from background Supabase
@@ -531,8 +532,8 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
 
   useEffect(() => {
     if (!isHydrated) return;
-    if (signInInFlightRef.current) {
-      console.log("[AuthProvider] redirect deferred: sign-in in flight");
+    if (signInInFlightRef.current || onboardingRedirectInFlightRef.current) {
+      console.log("[AuthProvider] redirect deferred: auth/onboarding transition in flight");
       return;
     }
     const inAuthGroup = segments?.[0] === "(auth)";
@@ -561,7 +562,12 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
       const isOnParentVerify = segments?.[1] === "parent-verify";
       const isOnSubscriptionGate = (segments?.[1] as string) === "subscription-gate";
       const isOnOnboardingSample = (segments?.[1] as string) === "onboarding-sample";
-      if (isOnSubscriptionGate || isOnOnboardingSample) {
+      if (isOnOnboardingSample) {
+        onboardingRedirectInFlightRef.current = false;
+        return;
+      }
+
+      if (isOnSubscriptionGate) {
         return;
       }
 
@@ -804,6 +810,10 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
         throw new Error("Email and password are required.");
       }
 
+      signInInFlightRef.current = true;
+      onboardingRedirectInFlightRef.current = true;
+
+      try {
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
@@ -849,7 +859,17 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
         console.log("[AuthProvider] Signup successful but session is still missing after getSafeSession");
       }
 
+      lastSignedInAtRef.current = Date.now();
       return resolvedSession ?? null;
+      } catch (err) {
+        onboardingRedirectInFlightRef.current = false;
+        throw err;
+      } finally {
+        setTimeout(() => {
+          signInInFlightRef.current = false;
+          console.log("[AuthProvider] signup sign-in guard released");
+        }, 0);
+      }
     },
     [persistProfile],
   );
