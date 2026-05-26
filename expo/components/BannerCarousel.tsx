@@ -442,7 +442,7 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
                 </LinearGradient>
               </View>
               );
-            })() : (ad.targetEdition === "college" || ad.targetEdition === "careers" || ad.targetEdition === "adult") && ad.userProfileImage && ad.imageUrl ? (
+            })() : (ad.targetEdition === "college" || ad.targetEdition === "careers" || ad.targetEdition === "adult") && ad.imageUrl ? (
               <View style={[styles.bannerImageContainer, { borderRadius }]}>
                 <Image
                   source={{ uri: ad.imageUrl }}
@@ -450,20 +450,32 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
                   resizeMode="cover"
                 />
                 <LinearGradient
-                  colors={['rgba(0,0,0,0.65)', 'transparent']}
+                  colors={['rgba(0,0,0,0.72)', 'rgba(0,0,0,0.28)', 'transparent']}
                   style={[styles.bannerOverlay, { borderRadius }]}
+                  pointerEvents="none"
                 />
-                <View style={styles.bannerProfileRow}>
+                <View style={styles.bannerProfileRow} pointerEvents="none">
                   <View style={styles.bannerProfileImageBorder}>
-                    <Image
-                      source={{ uri: ad.userProfileImage }}
-                      style={styles.bannerProfileImage}
-                      resizeMode="cover"
-                    />
+                    {ad.userProfileImage ? (
+                      <Image
+                        source={{ uri: ad.userProfileImage }}
+                        style={styles.bannerProfileImage}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <LinearGradient
+                        colors={["#111827", "#374151"]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={styles.bannerProfileFallback}
+                      >
+                        <Text style={styles.bannerProfileFallbackText}>
+                          {(ad.userName?.trim().charAt(0) ?? "U").toUpperCase()}
+                        </Text>
+                      </LinearGradient>
+                    )}
                   </View>
-                  {!!ad.userName && (
-                    <Text style={styles.bannerProfileName}>{ad.userName}</Text>
-                  )}
+                  <Text style={styles.bannerProfileName}>{ad.userName?.trim() || "Study Bully user"}</Text>
                 </View>
               </View>
             ) : (
@@ -811,17 +823,35 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   bannerProfileImageBorder: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     borderWidth: 2,
     borderColor: "#FFFFFF",
     overflow: "hidden",
+    backgroundColor: "#111827",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    elevation: 12,
   },
   bannerProfileImage: {
     width: "100%",
     height: "100%",
-    borderRadius: 18,
+    borderRadius: 19,
+  },
+  bannerProfileFallback: {
+    width: "100%",
+    height: "100%",
+    borderRadius: 19,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  bannerProfileFallbackText: {
+    color: "#FFFFFF",
+    fontSize: 18,
+    fontWeight: "900" as const,
   },
   bannerProfileName: {
     fontSize: 14,

@@ -272,6 +272,48 @@ function toBannerAdRowEdition(targetEdition: BannerAdEdition | undefined): strin
   }
 }
 
+async function hydrateMissingBannerAdProfiles(rows: BannerAdRow[]): Promise<BannerAdRow[]> {
+  const missingProfileUserIds = [...new Set(rows
+    .filter((row) => !row.user_profile_image || !row.user_name)
+    .map((row) => row.user_id)
+    .filter((userId) => !!userId))];
+
+  if (missingProfileUserIds.length === 0) return rows;
+
+  try {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("id, avatar_url, display_name")
+      .in("id", missingProfileUserIds);
+
+    if (error) {
+      console.log("[DataProvider] hydrateMissingBannerAdProfiles error:", error.message, error.code);
+      return rows;
+    }
+
+    const profilesById = new Map<string, { avatar_url?: string | null; display_name?: string | null }>();
+    for (const profile of data ?? []) {
+      profilesById.set(profile.id as string, {
+        avatar_url: profile.avatar_url as string | null,
+        display_name: profile.display_name as string | null,
+      });
+    }
+
+    return rows.map((row) => {
+      const profile = profilesById.get(row.user_id);
+      if (!profile) return row;
+      return {
+        ...row,
+        user_profile_image: row.user_profile_image ?? profile.avatar_url ?? null,
+        user_name: row.user_name ?? profile.display_name ?? null,
+      };
+    });
+  } catch (e) {
+    console.log("[DataProvider] hydrateMissingBannerAdProfiles exception:", e);
+    return rows;
+  }
+}
+
 function rowToBannerAd(row: BannerAdRow, reactions: { emoji: string; count: number }[]): BannerAd {
   return {
     id: row.id,
@@ -1548,7 +1590,8 @@ export const [DataProvider, useData] = createContextHook(() => {
         reactionsByAd.set(r.ad_id, existing);
       }
 
-      const ads = rows.map((row) => rowToBannerAd(row, reactionsByAd.get(row.id) ?? []));
+      const hydratedRows = await hydrateMissingBannerAdProfiles(rows);
+      const ads = hydratedRows.map((row) => rowToBannerAd(row, reactionsByAd.get(row.id) ?? []));
       setBannerAds(ads);
       setBannerAdsLoaded(true);
       console.log("[DataProvider] loadBannerAds loaded", ads.length, "ads",
@@ -1558,7 +1601,9 @@ export const [DataProvider, useData] = createContextHook(() => {
         "today(utc):", ads.filter((ad) => ad.scheduledDate === utcToday).length,
         "school:", ads.filter((ad) => ad.targetEdition === "school").length,
         "college:", ads.filter((ad) => ad.targetEdition === "college").length,
-        "careers:", ads.filter((ad) => ad.targetEdition === "careers").length);
+        "careers:", ads.filter((ad) => ad.targetEdition === "careers").length,
+        "adult:", ads.filter((ad) => ad.targetEdition === "adult").length,
+        "withProfileImage:", ads.filter((ad) => !!ad.userProfileImage).length);
     } catch (e) {
       console.log("[DataProvider] loadBannerAds error:", e);
       setBannerAdsLoaded(true);
@@ -1782,7 +1827,8 @@ export const [DataProvider, useData] = createContextHook(() => {
           existing.push({ emoji: r.emoji, count: r.count });
           reactionsByAd.set(r.ad_id, existing);
         }
-        return rows.map((row) => rowToBannerAd(row, reactionsByAd.get(row.id) ?? []));
+        const hydratedRows = await hydrateMissingBannerAdProfiles(rows);
+        return hydratedRows.map((row) => rowToBannerAd(row, reactionsByAd.get(row.id) ?? []));
       } catch (e) {
         console.log("[DataProvider] getUserBannerAds error, falling back to local:", e);
         return bannerAds.filter((ad) => ad.userId === userId);
