@@ -198,7 +198,7 @@ export type BannerAd = {
   createdAt: string;
   status: "pending" | "active" | "completed";
   targetGradeLevel?: GradeLevel;
-  targetEdition?: "school" | "college" | "careers";
+  targetEdition?: "school" | "college" | "careers" | "adult";
   achievementText?: string;
   userProfileImage?: string;
   userName?: string;
@@ -250,6 +250,8 @@ function normalizeBannerAdEdition(targetEdition: string | null | undefined): Ban
       return "college";
     case "careers":
       return "careers";
+    case "adult":
+      return "adult";
     default:
       return undefined;
   }
@@ -263,6 +265,8 @@ function toBannerAdRowEdition(targetEdition: BannerAdEdition | undefined): strin
       return "college_years";
     case "careers":
       return "careers";
+    case "adult":
+      return "adult";
     default:
       return undefined;
   }
@@ -1658,7 +1662,7 @@ export const [DataProvider, useData] = createContextHook(() => {
   }, [getReactionLimitReason]);
 
   const addBannerAd = useCallback(
-    async (input: Omit<BannerAd, "id" | "createdAt" | "status"> & { targetGradeLevel?: GradeLevel; targetEdition?: "school" | "college" | "careers"; achievementText?: string; userProfileImage?: string; userName?: string; pricePerDay: number; isFreeReward?: boolean }) => {
+    async (input: Omit<BannerAd, "id" | "createdAt" | "status"> & { targetGradeLevel?: GradeLevel; targetEdition?: "school" | "college" | "careers" | "adult"; achievementText?: string; userProfileImage?: string; userName?: string; pricePerDay: number; isFreeReward?: boolean }) => {
       console.log("[DataProvider] addBannerAd to Supabase, userId:", input.userId, "date:", input.scheduledDate);
       console.log("[DataProvider] addBannerAd input:", JSON.stringify({
         userId: input.userId,
