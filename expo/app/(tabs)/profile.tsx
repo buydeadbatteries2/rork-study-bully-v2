@@ -24,7 +24,10 @@ import { USAGE_LIMITS } from "@/lib/usageTracking";
 import { useData, GradeLevel as DataGradeLevel, formatEditionPlanLabel, BannerAd } from "@/providers/DataProvider";
 import { useRevenueCat } from "@/providers/RevenueCatProvider";
 import { useBullyBucks } from "@/providers/BullyBucksProvider";
-import { BuyBullyBucksCard, type BuyBullyBucksCardHandle } from "@/components/BuyBullyBucksCard";
+import type { BuyBullyBucksCardHandle } from "@/components/BuyBullyBucksCard";
+import { ProfileHeaderSection } from "@/components/profile/ProfileHeaderSection";
+import { BullyBucksSection } from "@/components/profile/BullyBucksSection";
+import { AccountActionsSection } from "@/components/profile/AccountActionsSection";
 import { getAdBullyBucksPricePerDay } from "@/constants/bullyBucks";
 import { useTheme } from "@/providers/ThemeProvider";
 import { useButtonSound } from "@/hooks/useButtonSound";
@@ -1114,39 +1117,12 @@ export default function ProfileScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.profileHeader}>
-          <TouchableOpacity 
-            style={[styles.avatarContainer]} 
-            onPress={handlePickProfileImage}
-            activeOpacity={0.8}
-          >
-            {user?.avatarUrl ? (
-              <Image source={{ uri: user.avatarUrl }} style={styles.avatarImage} />
-            ) : (
-              <View style={[styles.avatarBg, { backgroundColor: theme.tint }]}>
-                <Text style={styles.avatarText}>
-                  {(user?.displayName?.[0] || "S").toUpperCase()}
-                </Text>
-              </View>
-            )}
-            <View style={[styles.cameraIconBg, { backgroundColor: theme.accent }]}>
-              <Camera color="#FFFFFF" size={14} />
-            </View>
-          </TouchableOpacity>
-          <Text style={[styles.profileName, { color: theme.text }]}>
-            {user?.displayName || "Student"}
-          </Text>
-          <Text style={[styles.profileEmail, { color: theme.muted }]}>
-            {user?.email || "student@college.edu"}
-          </Text>
-          {!!user?.registeredVersion && (
-            <View style={[styles.editionBadge, { backgroundColor: theme.accent + '20' }]}>
-              <Text style={[styles.editionBadgeText, { color: theme.accent }]}>
-                {user.registeredVersion === 'school' ? 'Teen Path' : user.registeredVersion === 'adult' ? 'Adult Path' : user.registeredVersion === 'college' ? 'College Edition' : 'Careers Edition'}
-              </Text>
-            </View>
-          )}
-        </View>
+        <ProfileHeaderSection
+          user={user}
+          theme={theme}
+          styles={styles}
+          onPickProfileImage={handlePickProfileImage}
+        />
 
         <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <TouchableOpacity
@@ -1545,7 +1521,7 @@ export default function ProfileScreen() {
           )}
         </View>
 
-        <BuyBullyBucksCard ref={buyBullyBucksCardRef} />
+        <BullyBucksSection ref={buyBullyBucksCardRef} />
 
         <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <TouchableOpacity
@@ -2014,39 +1990,13 @@ export default function ProfileScreen() {
         </View>
 
 
-        <TouchableOpacity
-          testID="profileSignOut"
-          style={[styles.signOutBtn, { backgroundColor: theme.danger + "10", borderColor: theme.danger + "25" }]}
-          onPress={() => { playTap(); onSignOut(); }}
-          activeOpacity={0.8}
-        >
-          <LogOut color={theme.danger} size={18} />
-          <Text style={[styles.signOutText, { color: theme.danger }]}>Sign Out</Text>
-        </TouchableOpacity>
-
-        <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.danger + "40", marginTop: 16 }]}>
-          <View style={styles.cardHeaderMain}>
-            <View style={[styles.cardIconBg, { backgroundColor: theme.danger + "15" }]}>
-              <Trash2 color={theme.danger} size={18} />
-            </View>
-            <Text style={[styles.cardTitle, { color: theme.text }]}>Account</Text>
-          </View>
-          <Text style={[styles.adDescription, { color: theme.muted, marginTop: 8 }]}>
-            Permanently delete your Study Bully account and all associated data.
-          </Text>
-          <TouchableOpacity
-            testID="profileDeleteAccount"
-            style={[styles.deleteAccountBtn, { backgroundColor: theme.danger, borderColor: theme.danger }]}
-            onPress={() => { playTap(); setShowDeleteAccountModal(true); }}
-            activeOpacity={0.85}
-          >
-            <Trash2 color="#FFFFFF" size={18} />
-            <Text style={styles.deleteAccountBtnText}>Delete Account</Text>
-          </TouchableOpacity>
-          <Text style={[styles.deleteAccountSubtext, { color: theme.muted }]}>
-            Active Apple subscriptions must be managed separately in Apple ID Settings.
-          </Text>
-        </View>
+        <AccountActionsSection
+          theme={theme}
+          styles={styles}
+          onSignOut={onSignOut}
+          onDeleteAccount={() => setShowDeleteAccountModal(true)}
+          onPlayTap={playTap}
+        />
 
         <View style={{ height: 100 }} />
       </ScrollView>
