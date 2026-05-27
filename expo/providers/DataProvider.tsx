@@ -1158,26 +1158,34 @@ export const [DataProvider, useData] = createContextHook(() => {
     const hasProEntitlement =
       !!activeEntitlements[REVENUECAT_ENTITLEMENTS.pro] ||
       !!activeEntitlements[REVENUECAT_ENTITLEMENTS.pro_annual];
+    const hasStarterEntitlement = !!activeEntitlements[REVENUECAT_ENTITLEMENTS.starter];
     const hasProSubscription = activeSubs.some((id) => {
       const lower = id.toLowerCase();
       return lower.includes("pro") || lower.includes("annual");
     });
+    const hasStarterSubscription = activeSubs.some((id) => {
+      const lower = id.toLowerCase();
+      return lower.includes("starter") || lower.includes("basic");
+    });
     const rcSaysPro = hasProEntitlement || hasProSubscription;
+    const rcSaysStarter = !rcSaysPro && (hasStarterEntitlement || hasStarterSubscription);
+    const rcTier: SubscriptionTier | null = rcSaysPro ? "pro" : rcSaysStarter ? "starter" : null;
 
-    if (!rcSaysPro) return;
-    if (subscription.tier === "pro" && (subscription.status === "active" || subscription.status === "trial")) return;
+    if (!rcTier) return;
+    if (subscription.tier === rcTier && (subscription.status === "active" || subscription.status === "trial")) return;
 
-    const proEntitlement =
-      activeEntitlements[REVENUECAT_ENTITLEMENTS.pro_annual] ??
-      activeEntitlements[REVENUECAT_ENTITLEMENTS.pro];
-    const expirationDate = proEntitlement?.expirationDate ?? null;
+    const entitlement = rcTier === "pro"
+      ? activeEntitlements[REVENUECAT_ENTITLEMENTS.pro_annual] ?? activeEntitlements[REVENUECAT_ENTITLEMENTS.pro]
+      : activeEntitlements[REVENUECAT_ENTITLEMENTS.starter];
+    const expirationDate = entitlement?.expirationDate ?? null;
 
     console.log(
-      "[DataProvider] RC indicates active Pro entitlement; promoting local subscription to Pro",
+      "[DataProvider] RC indicates active subscription; updating local subscription",
       {
         userId: currentUserId,
         activeEntitlements: Object.keys(activeEntitlements),
         activeSubs,
+        rcTier,
         currentTier: subscription.tier,
         currentStatus: subscription.status,
       },
@@ -1186,8 +1194,8 @@ export const [DataProvider, useData] = createContextHook(() => {
     lastLocalSubscriptionUpdateRef.current = Date.now();
     setSubscription((prev) => ({
       ...prev,
-      plan: "pro",
-      tier: "pro",
+      plan: rcTier,
+      tier: rcTier,
       status: "active",
       renewalDate: expirationDate ?? prev.renewalDate,
       cancelledAt: undefined,
@@ -1199,7 +1207,7 @@ export const [DataProvider, useData] = createContextHook(() => {
 
     void saveSubscriptionToSupabase(
       currentUserId,
-      "pro",
+      rcTier,
       "active",
       expirationDate ?? null,
       undefined,
