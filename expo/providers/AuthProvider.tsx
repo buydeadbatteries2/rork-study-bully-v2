@@ -816,10 +816,18 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
     // Reset the recent-sign-in guard so the auth-state listener will honor
     // the resulting SIGNED_OUT event instead of ignoring it.
     lastSignedInAtRef.current = 0;
-    await safeSignOut("manual sign out");
+
+    // Clear local auth state immediately so the Profile sign-out button is
+    // responsive even if the network sign-out request is slow or unavailable.
     setUser(null);
     setSession(null);
     await AsyncStorage.removeItem(PROFILE_STORAGE_KEY);
+
+    try {
+      await safeSignOut("manual sign out");
+    } catch (e) {
+      console.log("[AuthProvider] signOut remote cleanup failed after local clear:", e);
+    }
   }, []);
 
   const deleteAccount = useCallback(async () => {
