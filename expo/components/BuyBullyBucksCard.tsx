@@ -40,14 +40,14 @@ export const BuyBullyBucksCard = forwardRef<BuyBullyBucksCardHandle>((_props, re
         await addTransaction({
           amountUsd: pack.priceUsd,
           description: `Bully Bucks Purchase — ${pack.label}`,
-          bullyBucks: result.creditedAmount,
+          bullyBucks: result.pendingAmount,
         });
       } catch (txnErr) {
         console.log("[BuyBullyBucksCard] addTransaction error", txnErr);
       }
       Alert.alert(
-        "Purchase Complete",
-        `You received ${result.creditedAmount} Bully Bucks. New balance: ${result.balance}.`,
+        "Purchase Verification Started",
+        `Your ${result.pendingAmount} Bully Bucks purchase is being verified. Your balance will update after secure purchase verification. Current balance: ${result.balance}.`,
       );
     } catch (e) {
       const message = e instanceof Error ? e.message : "Purchase failed. Please try again.";

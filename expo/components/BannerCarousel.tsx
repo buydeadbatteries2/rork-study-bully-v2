@@ -18,7 +18,6 @@ import { Award, Coins, Crown, Diamond, Flag, Flame, Medal, Shield, Star, Trophy,
 
 import { BannerAd } from "@/providers/DataProvider";
 import { useAuth } from "@/providers/AuthProvider";
-import { useBullyBucks } from "@/providers/BullyBucksProvider";
 import { useData } from "@/providers/DataProvider";
 import { useTheme } from "@/providers/ThemeProvider";
 import { reportBannerAd, type BannerAdReportReason } from "@/lib/bannerAdQueries";
@@ -43,7 +42,6 @@ const POSITIVE_EMOJIS = [
 export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
   const { user } = useAuth();
   const { addReactionToAd, getUserReactionCountForAd, getReactionLimitReason, getDailyReactionStats } = useData();
-  const { credit: creditBullyBucks } = useBullyBucks();
   const { mode } = useTheme();
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [showReactionModal, setShowReactionModal] = useState<boolean>(false);
@@ -92,25 +90,15 @@ export default function BannerCarousel({ ads, borderRadius = 16 }: Props) {
       setShowReactionModal(false);
       setSelectedAd(null);
       if (result?.bonusEarned) {
-        try {
-          await creditBullyBucks({
-            amount: result.bonusAmount,
-            reason: "daily_reaction_bonus",
-            source: "reactions",
-            idempotencyKey: `reaction_bonus_${user?.userId ?? "anon"}_${new Date().toISOString().slice(0, 10)}`,
-          });
-          Alert.alert(
-            "Way to spread positivity! 🎉",
-            `You earned ${result.bonusAmount} Bully Buck for sending ${getDailyReactionStats().maxReactionsPerDay} positive reactions today!`,
-          );
-        } catch (creditError) {
-          console.log("[BannerCarousel] Bonus credit failed:", creditError);
-        }
+        Alert.alert(
+          "Way to spread positivity!",
+          `You reached ${getDailyReactionStats().maxReactionsPerDay} positive reactions today. Any Bully Bucks bonus must be applied after secure backend verification.`,
+        );
       }
     } catch (e) {
       console.log("[BannerCarousel] Error adding reaction:", e);
     }
-  }, [selectedAd, addReactionToAd, creditBullyBucks, user?.userId, getDailyReactionStats]);
+  }, [selectedAd, addReactionToAd, getDailyReactionStats]);
 
   const openReportModal = useCallback((ad: BannerAd) => {
     console.log("[BannerCarousel] openReportModal for ad:", ad.id);

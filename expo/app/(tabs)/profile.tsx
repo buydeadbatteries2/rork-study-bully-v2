@@ -25,7 +25,7 @@ import { useData, GradeLevel as DataGradeLevel, formatEditionPlanLabel, BannerAd
 import { useRevenueCat } from "@/providers/RevenueCatProvider";
 import { useBullyBucks } from "@/providers/BullyBucksProvider";
 import { BuyBullyBucksCard, type BuyBullyBucksCardHandle } from "@/components/BuyBullyBucksCard";
-import { BULLY_BUCKS_PRICES, getAdBullyBucksPricePerDay } from "@/constants/bullyBucks";
+import { getAdBullyBucksPricePerDay } from "@/constants/bullyBucks";
 import { useTheme } from "@/providers/ThemeProvider";
 import { useButtonSound } from "@/hooks/useButtonSound";
 import { moderateText } from "@/lib/ai";
@@ -371,7 +371,7 @@ export default function ProfileScreen() {
   const { user, updateProfile, saveProfilePatchToSupabase, saveProfileToSupabase, signOut, deleteAccount } = useAuth();
   const { subscription, setPlan, cancelSubscription, cancelTrial, transactions, getAdCountForDate, addBannerAd, getUserBannerAds, bannerAds, getFreeAdsAvailable, getNextFreeAdProgress, addTransaction } = useData();
   const { offerings, purchasePackage, purchaseProduct, isReady: rcReady, customerInfo, hasEntitlement } = useRevenueCat();
-  const { balance: bullyBucksBalance, isLoadingBalance: isLoadingBullyBucksBalance, spend: spendBullyBucks, credit: creditBullyBucks, refetchBalance: refetchBullyBucks } = useBullyBucks();
+  const { balance: bullyBucksBalance, isLoadingBalance: isLoadingBullyBucksBalance, spend: spendBullyBucks, refetchBalance: refetchBullyBucks } = useBullyBucks();
   const buyBullyBucksCardRef = useRef<BuyBullyBucksCardHandle>(null);
   const scrollViewRef = useRef<ScrollView | null>(null);
 
@@ -1000,35 +1000,16 @@ export default function ProfileScreen() {
         completedCount += 1;
       }
 
-      if (!isUsingFreeAd && didSpend) {
-        try {
-          await creditBullyBucks({
-            amount: BULLY_BUCKS_PRICES.ad_purchase_gift,
-            reason: "ad_reward",
-            source: reservationId,
-            idempotencyKey: `reward_${reservationId}`,
-          });
-          await refetchBullyBucks();
-          try {
-            await addTransaction({
-              amountUsd: 0,
-              description: "Ad Purchase Reward",
-              bullyBucks: BULLY_BUCKS_PRICES.ad_purchase_gift,
-            });
-          } catch (txnErr) {
-            console.log("[Profile] addTransaction (ad reward) error", txnErr);
-          }
-        } catch (giftError) {
-          console.log("[Profile] Bully Bucks gift error:", giftError);
-        }
-      }
+      const bonusMessage = !isUsingFreeAd && didSpend
+        ? " Bonus will be applied after purchase verification."
+        : "";
 
       const latestBalance = await refetchBullyBucks();
       Alert.alert(
         isUsingFreeAd ? "Success!" : "Ad purchased!",
         isUsingFreeAd
           ? `Your FREE reward ad has been scheduled for ${selectedDates.length} day(s). Ads start at midnight Eastern Time.`
-          : `Your ad has been scheduled for ${selectedDates.length} day(s) for ${totalCost} Bully Bucks. New balance: ${latestBalance}. Ads start at midnight Eastern Time.`
+          : `Your ad has been scheduled for ${selectedDates.length} day(s) for ${totalCost} Bully Bucks. New balance: ${latestBalance}. Ads start at midnight Eastern Time.${bonusMessage}`
       );
       setShowAdModal(false);
       setSelectedDates([]);
@@ -1042,17 +1023,10 @@ export default function ProfileScreen() {
       const message = e instanceof Error ? e.message : "Please try again";
       const isBlocked = /ad_purchase_blocked/i.test(message);
       if (didSpend && completedCount === 0) {
-        try {
-          await creditBullyBucks({
-            amount: totalCost,
-            reason: "ad_purchase_refund",
-            source: reservationId,
-            idempotencyKey: `ad_refund_${reservationId}`,
-          });
-          await refetchBullyBucks();
-        } catch (refundError) {
-          console.log("[Profile] Bully Bucks refund failed:", refundError);
-        }
+        Alert.alert(
+          "Purchase Needs Review",
+          "Your Bully Bucks were spent, but the ad was not scheduled. Please contact support so this can be reviewed securely.",
+        );
       }
       if (completedCount > 0) {
         Alert.alert("Purchase Partially Completed", `Scheduled ${completedCount} of ${selectedDates.length} day(s). ${message}`);
@@ -1067,7 +1041,7 @@ export default function ProfileScreen() {
     } finally {
       setIsPurchasing(false);
     }
-  }, [selectedDates, adImageUri, adLinkUrl, user?.userId, user?.registeredVersion, user?.avatarUrl, user?.displayName, user?.gradeLevel, user?.parentName, addBannerAd, adTargetGradeLevel, adAchievementText, adultApproval, isUsingFreeAd, registeredVersion, bullyBucksBalance, spendBullyBucks, creditBullyBucks, refetchBullyBucks, addTransaction, adBullyBucksPricePerDay, adBullyBucksTotalCost]);
+  }, [selectedDates, adImageUri, adLinkUrl, user?.userId, user?.registeredVersion, user?.avatarUrl, user?.displayName, user?.gradeLevel, user?.parentName, addBannerAd, adTargetGradeLevel, adAchievementText, adultApproval, isUsingFreeAd, registeredVersion, bullyBucksBalance, spendBullyBucks, refetchBullyBucks, addTransaction, adBullyBucksPricePerDay, adBullyBucksTotalCost]);
 
   const handlePrevMonth = useCallback(() => {
     setCalendarMonth((m) => {
