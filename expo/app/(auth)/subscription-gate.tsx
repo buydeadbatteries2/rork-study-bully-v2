@@ -29,6 +29,15 @@ import { useButtonSound } from "@/hooks/useButtonSound";
 import { safeCanGoBack } from "@/lib/navigation";
 
 type PlanOption = "starter" | "pro" | "pro_annual";
+type SubscriptionGateEditionKey = "school" | "college" | "careers";
+
+function getSafeEditionKey(appVersion: string | null | undefined): SubscriptionGateEditionKey {
+  return appVersion === "school" || appVersion === "college" || appVersion === "careers" ? appVersion : "college";
+}
+
+function getActiveEntitlementKeys(info: { entitlements: { active: Record<string, unknown> } } | null | undefined): string[] {
+  return Object.keys(info?.entitlements?.active ?? {});
+}
 
 function formatSubscriptionGateDate(dateStr: string): string {
   const date = new Date(dateStr);
@@ -120,28 +129,27 @@ export default function SubscriptionGateScreen() {
   const { theme, mode } = useTheme();
   const { user, session, isAuthLoading, restoreUserFromCurrentSession } = useAuth();
   const { appVersion, subscription, setPlan, setHasSelectedPlan, syncSubscriptionFromSupabase } = useData();
-  const { purchaseProduct, isPurchasing, isReady: rcReady, customerInfo, hasEntitlement, restorePurchases, refetchCustomerInfo, isLoadingCustomerInfo, isCustomerInfoFetched } = useRevenueCat();
+  const { purchaseProduct, isPurchasing, isReady: rcReady, hasEntitlement, restorePurchases, isLoadingCustomerInfo, isCustomerInfoFetched } = useRevenueCat();
 
   const [selectedPlan, setSelectedPlan] = useState<PlanOption>("pro_annual");
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const { playTap, playSelect, playSuccess } = useButtonSound();
 
-  const PLAN_DETAILS = useMemo(() => getPlanDetails(appVersion), [appVersion]);
+  const safeEditionKey = useMemo(() => getSafeEditionKey(appVersion), [appVersion]);
+  const PLAN_DETAILS = useMemo(() => getPlanDetails(safeEditionKey), [safeEditionKey]);
 
-  const editionColor = EDITION_COLORS[appVersion].primary;
-  const editionTextColor = EDITION_COLORS[appVersion].textOnPrimary;
-  const editionConfig = EDITION_CONFIG[appVersion];
+  const editionColor = EDITION_COLORS[safeEditionKey].primary;
+  const editionTextColor = EDITION_COLORS[safeEditionKey].textOnPrimary;
+  const editionConfig = EDITION_CONFIG[safeEditionKey];
+
+  console.log("[SubscriptionGate] safeEditionKey =", safeEditionKey);
+  console.log("[SubscriptionGate] selectedPlan =", selectedPlan);
 
   const gradientColors = useMemo(() => {
     return mode === "dark"
       ? (["#0F172A", "#1E293B", "#0F172A"] as const)
       : (["#FAFAF9", "#F5F5F4", "#FAFAF9"] as const);
   }, [mode]);
-
-  const currentEntitlementForPlan = useCallback((plan: PlanOption): boolean => {
-    const entitlementId = REVENUECAT_ENTITLEMENTS[plan];
-    return hasEntitlement(entitlementId);
-  }, [hasEntitlement]);
 
   const isCurrentlyProSubscriber = useMemo(() => {
     return hasEntitlement(REVENUECAT_ENTITLEMENTS.pro) || hasEntitlement(REVENUECAT_ENTITLEMENTS.pro_annual);
@@ -171,48 +179,14 @@ export default function SubscriptionGateScreen() {
     return "Full access is active";
   }, [subscription.accessUntil, subscription.renewalDate, subscription.status]);
 
-  const detectActiveTier = useCallback((info: { entitlements: { active: Record<string, unknown> }; activeSubscriptions?: string[] } | null | undefined): "starter" | "pro" | null => {
-    if (!info) return null;
-    const active = info.entitlements?.active ?? {};
-    const hasPro = !!active[REVENUECAT_ENTITLEMENTS.pro] || !!active[REVENUECAT_ENTITLEMENTS.pro_annual] || (info.activeSubscriptions ?? []).some((s) => s.toLowerCase().includes("pro"));
-    const hasStarter = !!active[REVENUECAT_ENTITLEMENTS.starter] || (info.activeSubscriptions ?? []).some((s) => s.toLowerCase().includes("starter"));
-    if (hasPro) return "pro";
-    if (hasStarter) return "starter";
-    return null;
-  }, []);
+  const reactivateAccess = useCallback(async (tierForPlan: "starter" | "pro", rcCustomerId: string | undefined, verifiedByRevenueCat: boolean): Promise<void> => {
+    if (verifiedByRevenueCat !== true) {
+      console.log("[SubscriptionGate] blocking access because entitlement missing");
+      throw new Error("Purchase completed, but your subscription was not activated. Please tap Restore Purchases or contact support.");
+    }
 
-  const confirmTierMismatch = useCallback(async (selectedTier: "starter" | "pro", existingTier: "starter" | "pro"): Promise<boolean> => {
-    return new Promise<boolean>((resolve) => {
-      const selectedLabel = selectedTier === "pro" ? "Pro" : "Starter";
-      const existingLabel = existingTier === "pro" ? "Pro" : "Starter";
-      const manageUrl = Platform.OS === "ios" ? "https://apps.apple.com/account/subscriptions" : Platform.OS === "android" ? "https://play.google.com/store/account/subscriptions" : null;
-      Alert.alert(
-        "Existing Subscription Found",
-        `Your ${Platform.OS === "ios" ? "Apple ID" : "Google account"} already has an active ${existingLabel} subscription (possibly from a previous account on this device). You can continue with ${existingLabel} access, or cancel the existing subscription first to subscribe to ${selectedLabel}.`,
-        [
-          {
-            text: "Manage Subscriptions",
-            onPress: () => {
-              if (manageUrl) {
-                void Linking.openURL(manageUrl);
-              }
-              resolve(false);
-            },
-          },
-          {
-            text: `Continue with ${existingLabel}`,
-            style: "default",
-            onPress: () => resolve(true),
-          },
-        ],
-        { cancelable: false },
-      );
-    });
-  }, []);
-
-  const reactivateAccess = useCallback(async (tierForPlan: "starter" | "pro", rcCustomerId?: string): Promise<void> => {
     let authenticatedUserId = user?.userId ?? session?.user.id ?? null;
-    console.log("[SubscriptionGate] reactivateAccess", { authenticatedUserId, tierForPlan, appVersion, rcCustomerId, isAuthLoading });
+    console.log("[SubscriptionGate] reactivateAccess", { authenticatedUserId, tierForPlan, safeEditionKey, rcCustomerId, verifiedByRevenueCat, isAuthLoading });
 
     if (!authenticatedUserId) {
       console.log("[SubscriptionGate] reactivateAccess: no in-memory user, attempting to restore session from storage");
@@ -236,24 +210,52 @@ export default function SubscriptionGateScreen() {
       throw new Error("Please sign in to manage your subscription.");
     }
 
-    await setPlan(tierForPlan, "revenuecat", authenticatedUserId, appVersion, rcCustomerId);
+    await setPlan(tierForPlan, "revenuecat", authenticatedUserId, safeEditionKey, rcCustomerId);
     setHasSelectedPlan(true);
-
-    const latestCustomerInfo = await refetchCustomerInfo();
-    const activeEntitlements = latestCustomerInfo.data?.entitlements.active ?? {};
-    const activeSubscriptions = latestCustomerInfo.data?.activeSubscriptions ?? [];
-    const hasLatestPro = !!activeEntitlements[REVENUECAT_ENTITLEMENTS.pro] || !!activeEntitlements[REVENUECAT_ENTITLEMENTS.pro_annual] || activeSubscriptions.some((identifier) => identifier.toLowerCase().includes("pro"));
-    const resolvedTier: "starter" | "pro" = tierForPlan === "pro" || hasLatestPro ? "pro" : "starter";
-    const resolvedCustomerId = latestCustomerInfo.data?.originalAppUserId ?? rcCustomerId;
-    console.log("[SubscriptionGate] resolved post-purchase tier", { resolvedTier, activeEntitlements: Object.keys(activeEntitlements), activeSubscriptions });
-
-    if (resolvedTier !== tierForPlan || resolvedCustomerId !== rcCustomerId) {
-      await setPlan(resolvedTier, "revenuecat", authenticatedUserId, appVersion, resolvedCustomerId);
-    }
 
     void syncSubscriptionFromSupabase(authenticatedUserId);
     router.replace("/");
-  }, [appVersion, refetchCustomerInfo, session?.user.id, setHasSelectedPlan, setPlan, syncSubscriptionFromSupabase, user?.userId]);
+  }, [safeEditionKey, session?.user.id, setHasSelectedPlan, setPlan, syncSubscriptionFromSupabase, user?.userId, restoreUserFromCurrentSession, isAuthLoading]);
+
+  const onRestorePurchases = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      const expectedEntitlementId = REVENUECAT_ENTITLEMENTS[selectedPlan];
+      const tierForPlan: "starter" | "pro" = selectedPlan === "starter" ? "starter" : "pro";
+
+      console.log("[SubscriptionGate] expectedEntitlementId =", expectedEntitlementId);
+
+      if (isAuthLoading) {
+        throw new Error("Restoring your account. Please try again in a moment.");
+      }
+
+      if (!rcReady || isLoadingCustomerInfo || !isCustomerInfoFetched) {
+        throw new Error("Payments are unavailable right now. Please try again in a moment.");
+      }
+
+      const restoredInfo = await restorePurchases();
+      const hasExpectedEntitlement = !!restoredInfo?.entitlements.active[expectedEntitlementId];
+      console.log("[SubscriptionGate] purchase returned active entitlements =", getActiveEntitlementKeys(restoredInfo));
+      console.log("[SubscriptionGate] entitlement verified =", hasExpectedEntitlement);
+
+      if (!hasExpectedEntitlement) {
+        console.log("[SubscriptionGate] blocking access because entitlement missing", {
+          expectedEntitlementId,
+          activeEntitlements: getActiveEntitlementKeys(restoredInfo),
+          activeSubscriptions: restoredInfo?.activeSubscriptions ?? [],
+        });
+        throw new Error("No active subscription was found for the selected plan.");
+      }
+
+      await reactivateAccess(tierForPlan, restoredInfo?.originalAppUserId ?? undefined, true);
+    } catch (e) {
+      console.log("[SubscriptionGate] Restore error:", e);
+      const msg = e instanceof Error ? e.message : "Unable to restore purchases. Please try again.";
+      Alert.alert("Restore Purchases", msg);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [selectedPlan, isAuthLoading, rcReady, isLoadingCustomerInfo, isCustomerInfoFetched, restorePurchases, reactivateAccess]);
 
   const onConfirm = useCallback(async () => {
     try {
@@ -292,68 +294,7 @@ export default function SubscriptionGateScreen() {
         return;
       }
 
-      console.log("[SubscriptionGate] Checking existing entitlements before purchase");
-      let existingCustomerInfo = customerInfo;
-
-      if (!existingCustomerInfo) {
-        console.log("[SubscriptionGate] No cached customer info, refetching");
-        try {
-          const refetchResult = await refetchCustomerInfo();
-          existingCustomerInfo = refetchResult.data ?? null;
-        } catch (refetchErr) {
-          console.log("[SubscriptionGate] Refetch customer info failed:", refetchErr);
-        }
-      }
-
-      const alreadyHasEntitlement = !!existingCustomerInfo?.entitlements.active[expectedEntitlementId];
-      console.log("[SubscriptionGate] Already has entitlement?", alreadyHasEntitlement, "for:", expectedEntitlementId);
-
-      if (alreadyHasEntitlement) {
-        console.log("[SubscriptionGate] User already has entitlement, skipping purchase and setting plan directly");
-        const rcCustomerId = existingCustomerInfo?.originalAppUserId ?? undefined;
-        await reactivateAccess(tierForPlan, rcCustomerId);
-        return;
-      }
-
-      const existingActiveTier = detectActiveTier(existingCustomerInfo);
-      if (existingActiveTier && existingActiveTier !== tierForPlan) {
-        console.log("[SubscriptionGate] Tier mismatch detected, existing:", existingActiveTier, "selected:", tierForPlan);
-        const shouldContinue = await confirmTierMismatch(tierForPlan, existingActiveTier);
-        if (!shouldContinue) {
-          return;
-        }
-        const rcCustomerId = existingCustomerInfo?.originalAppUserId ?? undefined;
-        await reactivateAccess(existingActiveTier, rcCustomerId);
-        return;
-      }
-
-      try {
-        console.log("[SubscriptionGate] Restoring purchases to check for existing subscriptions");
-        const restoredInfo = await restorePurchases();
-        const restoredHasEntitlement = !!restoredInfo?.entitlements.active[expectedEntitlementId];
-        console.log("[SubscriptionGate] Restore result - has entitlement?", restoredHasEntitlement);
-
-        if (restoredHasEntitlement) {
-          console.log("[SubscriptionGate] Restored entitlement found, setting plan directly");
-          const rcCustomerId = restoredInfo?.originalAppUserId ?? undefined;
-          await reactivateAccess(tierForPlan, rcCustomerId);
-          return;
-        }
-
-        const restoredActiveTier = detectActiveTier(restoredInfo ?? null);
-        if (restoredActiveTier && restoredActiveTier !== tierForPlan) {
-          console.log("[SubscriptionGate] Restored tier mismatch, existing:", restoredActiveTier, "selected:", tierForPlan);
-          const shouldContinue = await confirmTierMismatch(tierForPlan, restoredActiveTier);
-          if (!shouldContinue) {
-            return;
-          }
-          const rcCustomerId = restoredInfo?.originalAppUserId ?? undefined;
-          await reactivateAccess(restoredActiveTier, rcCustomerId);
-          return;
-        }
-      } catch (restoreErr) {
-        console.log("[SubscriptionGate] Restore check failed (non-critical):", restoreErr);
-      }
+      console.log("[SubscriptionGate] expectedEntitlementId =", expectedEntitlementId);
 
       console.log("[SubscriptionGate] Purchasing RC product:", rcProductId, "from offering:", REVENUECAT_OFFERING);
       const purchasedInfo = await purchaseProduct(rcProductId, REVENUECAT_OFFERING);
@@ -361,22 +302,21 @@ export default function SubscriptionGateScreen() {
       const hasExpectedEntitlement = !!purchasedInfo.entitlements.active[expectedEntitlementId];
 
       console.log("[SubscriptionGate] RC purchase successful, customerId:", rcCustomerId);
-      console.log("[SubscriptionGate] RC active entitlements:", JSON.stringify(purchasedInfo.entitlements.active));
+      console.log("[SubscriptionGate] purchase returned active entitlements =", getActiveEntitlementKeys(purchasedInfo));
       console.log("[SubscriptionGate] RC active subscriptions:", JSON.stringify(purchasedInfo.activeSubscriptions));
+      console.log("[SubscriptionGate] entitlement verified =", hasExpectedEntitlement);
 
       if (!hasExpectedEntitlement) {
-        const anyActiveEntitlement = Object.keys(purchasedInfo.entitlements.active);
-        const purchasedActiveSubscription = purchasedInfo.activeSubscriptions?.find((identifier) => identifier === rcProductId || identifier.toLowerCase().includes(selectedPlan === "starter" ? "starter" : "pro"));
-        if (anyActiveEntitlement.length > 0 || purchasedActiveSubscription) {
-          console.log("[SubscriptionGate] Expected entitlement not found but billing is active:", { anyActiveEntitlement, purchasedActiveSubscription }, "- proceeding anyway");
-          await reactivateAccess(tierForPlan, rcCustomerId);
-          return;
-        }
-        throw new Error("Purchase completed, but the selected subscription entitlement was not activated.");
+        console.log("[SubscriptionGate] blocking access because entitlement missing", {
+          expectedEntitlementId,
+          activeEntitlements: getActiveEntitlementKeys(purchasedInfo),
+          activeSubscriptions: purchasedInfo.activeSubscriptions ?? [],
+        });
+        throw new Error("Purchase completed, but your subscription was not activated. Please tap Restore Purchases or contact support.");
       }
 
-      console.log("[SubscriptionGate] Reactivating purchased subscription access", { appVersion, rcCustomerId });
-      await reactivateAccess(tierForPlan, rcCustomerId);
+      console.log("[SubscriptionGate] Reactivating purchased subscription access", { safeEditionKey, rcCustomerId });
+      await reactivateAccess(tierForPlan, rcCustomerId, true);
       console.log("[SubscriptionGate] Plan set, navigating to app");
     } catch (e) {
       console.log("[SubscriptionGate] Error:", e);
@@ -386,41 +326,11 @@ export default function SubscriptionGateScreen() {
         return;
       }
 
-      if (msg.toLowerCase().includes("already") || msg.toLowerCase().includes("subscribed") || msg.toLowerCase().includes("current subscriber")) {
-        console.log("[SubscriptionGate] Detected 'already subscribed' error, attempting to restore and grant plan");
-        try {
-          const restoredInfo = await restorePurchases();
-          const expectedEntitlementId = REVENUECAT_ENTITLEMENTS[selectedPlan];
-          const restoredHasEntitlement = !!restoredInfo?.entitlements.active[expectedEntitlementId];
-          const restoredActiveTier = detectActiveTier(restoredInfo ?? null);
-
-          if (restoredHasEntitlement) {
-            console.log("[SubscriptionGate] Restored matching entitlement, granting plan");
-            const rcCustomerId = restoredInfo?.originalAppUserId ?? undefined;
-            await reactivateAccess(tierForPlan, rcCustomerId);
-            return;
-          }
-
-          if (restoredActiveTier && restoredActiveTier !== tierForPlan) {
-            console.log("[SubscriptionGate] Restored tier mismatch after error, existing:", restoredActiveTier);
-            const shouldContinue = await confirmTierMismatch(tierForPlan, restoredActiveTier);
-            if (!shouldContinue) {
-              return;
-            }
-            const rcCustomerId = restoredInfo?.originalAppUserId ?? undefined;
-            await reactivateAccess(restoredActiveTier, rcCustomerId);
-            return;
-          }
-        } catch (restoreErr) {
-          console.log("[SubscriptionGate] Restore after already-subscribed error failed:", restoreErr);
-        }
-      }
-
       Alert.alert("Error", msg);
     } finally {
       setIsLoading(false);
     }
-  }, [selectedPlan, rcReady, customerInfo, hasEntitlement, isCurrentlyProSubscriber, restorePurchases, refetchCustomerInfo, purchaseProduct, reactivateAccess, detectActiveTier, confirmTierMismatch, isAuthLoading, isLoadingCustomerInfo, isCustomerInfoFetched]);
+  }, [selectedPlan, rcReady, hasEntitlement, isCurrentlyProSubscriber, purchaseProduct, reactivateAccess, isAuthLoading, isLoadingCustomerInfo, isCustomerInfoFetched]);
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
@@ -474,7 +384,7 @@ export default function SubscriptionGateScreen() {
           </View>
           <Text style={[styles.title, { color: theme.text }]}>Choose Your Plan</Text>
           <Text style={[styles.subtitle, { color: theme.muted }]}>
-            Select a subscription to access {editionConfig.label}
+            Select a subscription to access {editionConfig?.label ?? "Study Bully"}
           </Text>
         </View>
 
@@ -549,7 +459,7 @@ export default function SubscriptionGateScreen() {
           })}
         </View>
 
-        <TouchableOpacity
+          <TouchableOpacity
           style={[styles.confirmBtn, { backgroundColor: editionColor }]}
           onPress={() => {
             playSuccess();
@@ -563,6 +473,19 @@ export default function SubscriptionGateScreen() {
           <Text style={[styles.confirmBtnText, { color: editionTextColor }]}>
             {isLoading ? "Setting up..." : `Continue with ${PLAN_DETAILS[selectedPlan].name}`}
           </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[styles.restoreBtn, { borderColor: editionColor }]}
+          onPress={() => {
+            playTap();
+            void onRestorePurchases();
+          }}
+          disabled={isLoading || isPurchasing || isAuthLoading || isLoadingCustomerInfo || !isCustomerInfoFetched}
+          activeOpacity={0.8}
+          testID="restorePurchasesBtn"
+        >
+          <Text style={[styles.restoreBtnText, { color: editionColor }]}>Restore Purchases</Text>
         </TouchableOpacity>
 
         <Text style={[styles.disclaimer, { color: theme.muted }]}>
@@ -769,6 +692,17 @@ const styles = StyleSheet.create({
   confirmBtnText: {
     fontSize: 16,
     fontWeight: "700",
+  },
+  restoreBtn: {
+    alignItems: "center",
+    borderRadius: 16,
+    borderWidth: 1,
+    marginBottom: 12,
+    paddingVertical: 14,
+  },
+  restoreBtnText: {
+    fontSize: 15,
+    fontWeight: "800",
   },
   disclaimer: {
     fontSize: 12,

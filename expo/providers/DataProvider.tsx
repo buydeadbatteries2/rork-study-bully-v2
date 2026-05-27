@@ -1254,6 +1254,8 @@ export const [DataProvider, useData] = createContextHook(() => {
     registeredVersion?: AppVersion,
     rcCustomerId?: string,
   ) => {
+    // Subscription gate must call setPlan only after RevenueCat confirms the expected entitlement.
+    // This method intentionally updates local/Supabase state and must never be used as a purchase bypass.
     console.log("[DataProvider] setPlan START:", { tier, source, userId, registeredVersion, rcCustomerId });
     const renewalDate = new Date(Date.now() + 1000 * 60 * 60 * 24 * 30).toISOString();
 
