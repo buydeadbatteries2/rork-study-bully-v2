@@ -25,6 +25,33 @@ type SpendArgs = {
   idempotencyKey?: string | null;
 };
 
+type RevenueCatPurchaseInfo = {
+  originalAppUserId?: string | null;
+  requestDate?: string | null;
+  nonSubscriptionTransactions?: Array<{
+    transactionIdentifier?: string | null;
+    productIdentifier?: string | null;
+    productId?: string | null;
+    purchaseDate?: string | null;
+  }>;
+};
+
+function getBullyBucksPurchaseIdempotencyKey(productId: string, purchaseInfo: RevenueCatPurchaseInfo): string {
+  const matchingTransaction = purchaseInfo.nonSubscriptionTransactions
+    ?.slice()
+    .reverse()
+    .find((transaction) => (transaction.productIdentifier ?? transaction.productId) === productId);
+
+  const transactionId = matchingTransaction?.transactionIdentifier;
+  if (transactionId && transactionId.trim().length > 0) {
+    return transactionId;
+  }
+
+  const purchaseDate = matchingTransaction?.purchaseDate ?? purchaseInfo.requestDate ?? new Date().toISOString();
+  const appUserId = purchaseInfo.originalAppUserId ?? "unknown_user";
+  return `${productId}:${appUserId}:${purchaseDate}`;
+}
+
 /**
  * Fetch the current user's wallet balance.
  *
@@ -231,24 +258,34 @@ export const [BullyBucksProvider, useBullyBucks] = createContextHook(() => {
   const purchasePack = useCallback(
     async (packKey: BullyBucksPackKey) => {
       const pack = BULLY_BUCKS_PACKS[packKey];
-      console.log("[BullyBucks] purchasePack", packKey, pack.productId);
-      await purchaseProduct(pack.productId);
+      const productId = pack.productId;
+      console.log("[BullyBucks] purchasePack", packKey, productId);
+      const purchaseInfo = await purchaseProduct(productId);
       const amount = pack.amount;
-      // TODO: Credit purchased Bully Bucks only from the secure backend/RevenueCat webhook using credit_bully_bucks_admin.
-      // The mobile app must never call a wallet-crediting RPC after local purchase success.
+      const txId = getBullyBucksPurchaseIdempotencyKey(productId, purchaseInfo as RevenueCatPurchaseInfo);
 
-      let finalBalance: number;
-      try {
-        // Refresh wallet balance + global state immediately after a successful purchase.
-        finalBalance = await refetchBalance();
-        queryClient.setQueryData(["bullyBucks", "balance", userId], finalBalance);
-        await queryClient.invalidateQueries({ queryKey: ["bullyBucks", "balance", userId] });
-        console.log("[BullyBucks] post-purchase wallet balance =", finalBalance);
-      } catch (e) {
-        console.log("[BullyBucks] balance refetch failed", e);
-        throw new Error("Balance update failed. Please refresh.");
+      // TODO: Before full production scale, replace client-confirmed purchase redemption with a RevenueCat webhook using service_role and credit_bully_bucks_admin.
+      const { data, error } = await supabase.rpc("redeem_bully_bucks_purchase", {
+        p_product_id: productId,
+        p_idempotency_key: txId,
+      });
+
+      if (error) {
+        console.log("[BullyBucks] redeem_bully_bucks_purchase RPC error", error.message, error.code);
+        throw new Error("Purchase completed, but wallet redemption failed. Please refresh or contact support.");
       }
-      return { pendingAmount: amount, balance: finalBalance };
+
+      const redeemedBalance = typeof data === "number" ? data : Number(data ?? 0);
+      queryClient.setQueryData(["bullyBucks", "balance", userId], redeemedBalance);
+      console.log("[BullyBucks] purchase redemption balance =", redeemedBalance);
+
+      try {
+        const confirmedBalance = await refetchBalance();
+        return { pendingAmount: amount, balance: confirmedBalance };
+      } catch (e) {
+        console.log("[BullyBucks] balance confirmation refetch failed", e);
+        return { pendingAmount: amount, balance: redeemedBalance };
+      }
     },
     [purchaseProduct, refetchBalance, userId, queryClient],
   );
