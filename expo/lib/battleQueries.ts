@@ -467,30 +467,3 @@ export async function fetchRecentCompletedBattles(limit = 20): Promise<BattleRow
   return (data ?? []) as BattleRow[];
 }
 
-export async function fetchAllBattlesAdmin(): Promise<BattleRow[]> {
-  const { data, error } = await supabase
-    .from("battles")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(200);
-
-  if (error) {
-    console.log("[battleQueries] fetchAllBattlesAdmin error:", error.message);
-    return [];
-  }
-  return (data ?? []) as BattleRow[];
-}
-
-export async function fetchAllFriendsAdmin(): Promise<FriendRow[]> {
-  const { data, error } = await supabase
-    .from("friends")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(200);
-
-  if (error) {
-    console.log("[battleQueries] fetchAllFriendsAdmin error:", error.message);
-    return [];
-  }
-  return (data ?? []) as FriendRow[];
-}
