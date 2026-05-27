@@ -104,55 +104,7 @@ begin
 end;
 $$;
 
--- Credit (positive amount)
-create or replace function public.credit_bully_bucks(
-  p_amount integer,
-  p_reason text,
-  p_source text default null,
-  p_idempotency_key text default null
-)
-returns integer
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  uid uuid := auth.uid();
-  new_balance integer;
-  existing_id uuid;
-begin
-  if uid is null then
-    raise exception 'not_authenticated';
-  end if;
-  if p_amount is null or p_amount <= 0 then
-    raise exception 'invalid_amount';
-  end if;
-
-  insert into public.bully_bucks_wallets (user_id, balance)
-  values (uid, 0)
-  on conflict (user_id) do nothing;
-
-  if p_idempotency_key is not null then
-    select id into existing_id from public.bully_bucks_ledger
-      where user_id = uid and idempotency_key = p_idempotency_key
-      limit 1;
-    if existing_id is not null then
-      select balance into new_balance from public.bully_bucks_wallets where user_id = uid;
-      return coalesce(new_balance, 0);
-    end if;
-  end if;
-
-  update public.bully_bucks_wallets
-    set balance = balance + p_amount, updated_at = now()
-    where user_id = uid
-    returning balance into new_balance;
-
-  insert into public.bully_bucks_ledger (user_id, amount, reason, source, idempotency_key, transaction_type)
-  values (uid, p_amount, p_reason, p_source, p_idempotency_key, 'credit');
-
-  return new_balance;
-end;
-$$;
+-- Safety note: Do not expose a generic credit_bully_bucks RPC to authenticated users. Purchased Bully Bucks must be redeemed through redeem_bully_bucks_purchase during testing or through RevenueCat webhook/service_role in production.
 
 -- Spend (positive amount, deducts)
 create or replace function public.spend_bully_bucks(
@@ -314,7 +266,6 @@ end;
 $$;
 
 grant execute on function public.get_bully_bucks_balance() to authenticated;
-grant execute on function public.credit_bully_bucks(integer, text, text, text) to authenticated;
 grant execute on function public.spend_bully_bucks(integer, text, text, text) to authenticated;
 grant execute on function public.unlock_bully_character(text, text, integer) to authenticated;
 grant execute on function public.reward_battle_winner(uuid, text) to authenticated;
