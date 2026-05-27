@@ -8,9 +8,30 @@ import BannerCarousel from "@/components/BannerCarousel";
 import BattleMarquee from "@/components/BattleMarquee";
 import { EDITION_COLORS } from "@/constants/colors";
 import { useAuth } from "@/providers/AuthProvider";
-import { useData, BannerAd } from "@/providers/DataProvider";
+import { useData, BannerAd, type AppVersion } from "@/providers/DataProvider";
 import { useTheme } from "@/providers/ThemeProvider";
 import { useButtonSound } from "@/hooks/useButtonSound";
+
+function getBannerPath(version: AppVersion | undefined): "teen" | "adult" | undefined {
+  if (version === "school") return "teen";
+  if (version === "adult") return "adult";
+  return undefined;
+}
+
+function doesBannerMatchUserPath(ad: BannerAd, userVersion: AppVersion | undefined, userGradeLevel: typeof ad.targetGradeLevel): boolean {
+  const userPath = getBannerPath(userVersion);
+  if (!userPath) return false;
+
+  const adPath = getBannerPath(ad.targetEdition);
+  if (!adPath) return false;
+  if (adPath !== userPath) return false;
+
+  if (userPath === "teen" && ad.targetGradeLevel && userGradeLevel) {
+    return ad.targetGradeLevel === userGradeLevel;
+  }
+
+  return true;
+}
 
 export default function HomeScreen() {
   const { user } = useAuth();
@@ -21,31 +42,24 @@ export default function HomeScreen() {
   const allTodayAds = useMemo(() => getTodayBannerAds(), [getTodayBannerAds]);
 
   const todayAds = useMemo(() => {
-    let filtered = allTodayAds.filter((ad) => ad.status === "active" || ad.status === "pending");
+    const filtered = allTodayAds.filter((ad) => {
+      const isVisibleStatus = ad.status === "active" || ad.status === "pending";
+      return isVisibleStatus && doesBannerMatchUserPath(ad, user?.registeredVersion, user?.gradeLevel);
+    });
+
     console.log(
-      "[HomeScreen] todayAds before edition filter:",
+      "[HomeScreen] todayAds path filter:",
       filtered.length,
-      "ads",
-      filtered.map((ad) => ({ id: ad.id, status: ad.status, edition: ad.targetEdition })),
+      "for path:",
+      getBannerPath(user?.registeredVersion),
     );
-
-    if (user?.registeredVersion) {
-      filtered = filtered.filter((ad) => {
-        if (!ad.targetEdition) return true;
-        if (ad.targetEdition !== user.registeredVersion) return false;
-        if (ad.targetEdition === "school" && ad.targetGradeLevel && user.gradeLevel) {
-          return ad.targetGradeLevel === user.gradeLevel;
-        }
-        return true;
-      });
-    }
-
-    console.log("[HomeScreen] todayAds after edition filter:", filtered.length, "for edition:", user?.registeredVersion);
     return filtered;
   }, [allTodayAds, user?.registeredVersion, user?.gradeLevel]);
 
   const sampleBanners: BannerAd[] = useMemo(() => {
-    if (user?.registeredVersion === "school") {
+    const userPath = getBannerPath(user?.registeredVersion);
+
+    if (userPath === "teen") {
       return [
         {
           id: "sample-school-1",
@@ -113,14 +127,9 @@ export default function HomeScreen() {
       ];
     }
 
-    const edition =
-      user?.registeredVersion === "college"
-        ? "college"
-        : user?.registeredVersion === "careers"
-          ? "careers"
-          : user?.registeredVersion === "adult"
-            ? "adult"
-            : undefined;
+    if (userPath !== "adult") return [];
+
+    const edition = "adult" as const;
 
     return [
       {
