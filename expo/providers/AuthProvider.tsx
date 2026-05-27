@@ -2,7 +2,6 @@ import createContextHook from "@nkzw/create-context-hook";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter, useSegments } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert } from "react-native";
 import { clearStoredAuthSession, getSafeSession, handleRefreshTokenRecovery, isInvalidRefreshTokenError, safeSignOut, supabase } from "@/lib/supabase";
 import { signInWithOAuthProvider, type OAuthProvider } from "@/lib/oauth";
 import { trpcClient } from "@/lib/trpc";
@@ -98,25 +97,8 @@ function getRoleForVersion(version: AppVersionType): UserRole {
   }
 }
 
-const SCHOOL_AGE_MAX = 19;
-
-function calculateAgeFromDOB(dob: string): number {
-  const birthDate = new Date(dob);
-  const today = new Date();
-  let age = today.getFullYear() - birthDate.getFullYear();
-  const monthDiff = today.getMonth() - birthDate.getMonth();
-  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-    age--;
-  }
-  return age;
-}
-
-export function isSchoolAgeExpired(user: UserProfile | null): boolean {
-  if (!user) return false;
-  if (user.registeredVersion !== "school") return false;
-  if (!user.dateOfBirth) return false;
-  const currentAge = calculateAgeFromDOB(user.dateOfBirth);
-  return currentAge > SCHOOL_AGE_MAX;
+export function isSchoolAgeExpired(_user: UserProfile | null): boolean {
+  return false;
 }
 
 const PROFILE_STORAGE_KEY = "sb_profile_v2";
@@ -553,13 +535,6 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
     }
 
     if (user && inAuthGroup) {
-      const needsParentVerification =
-        user.registeredVersion === "school" &&
-        user.age &&
-        parseInt(user.age, 10) < 13 &&
-        !user.parentEmailVerified;
-
-      const isOnParentVerify = segments?.[1] === "parent-verify";
       const isOnSubscriptionGate = (segments?.[1] as string) === "subscription-gate";
       const isOnOnboardingSample = (segments?.[1] as string) === "onboarding-sample";
       if (isOnOnboardingSample) {
@@ -571,52 +546,11 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
         return;
       }
 
-      if (needsParentVerification && !isOnParentVerify) {
-        console.log("[AuthProvider] redirect -> /(auth)/parent-verify");
-        router.replace("/(auth)/parent-verify");
-        return;
-      }
-
-      if (needsParentVerification && isOnParentVerify) {
-        return;
-      }
-
       console.log("[AuthProvider] redirect -> /");
       router.replace("/");
     }
 
-    if (user && !inAuthGroup) {
-      if (isSchoolAgeExpired(user)) {
-        console.log("[AuthProvider] School age user exceeded max age, will sign out");
-        Alert.alert(
-          "Account Access Expired",
-          `Your age now exceeds the maximum allowable age (${SCHOOL_AGE_MAX}) for the School Age Edition. Your access and subscription have been disabled. Please contact support or register for the College Years or Careers edition.`,
-          [{
-            text: "OK",
-            onPress: async () => {
-              await safeSignOut("school-age access expired");
-              setUser(null);
-              setSession(null);
-              await AsyncStorage.removeItem(PROFILE_STORAGE_KEY);
-            },
-          }]
-        );
-        return;
-      }
-
-      const needsParentVerification =
-        user.registeredVersion === "school" &&
-        user.age &&
-        parseInt(user.age, 10) < 13 &&
-        !user.parentEmailVerified;
-
-      if (needsParentVerification) {
-        console.log("[AuthProvider] redirect -> /(auth)/parent-verify (needs verification)");
-        router.replace("/(auth)/parent-verify");
-        return;
-      }
-    }
-  }, [isHydrated, router, segments, user, session]);
+    }, [isHydrated, router, segments, user, session]);
 
   const signInWithEmailPassword = useCallback(
     async ({ email, password, version }: { email: string; password: string; version: AppVersionType }): Promise<void> => {
@@ -664,17 +598,6 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
           );
         }
 
-        if (registeredVersion === "school" && mergedExisting?.dateOfBirth) {
-          const currentAge = calculateAgeFromDOB(mergedExisting.dateOfBirth);
-          if (currentAge > SCHOOL_AGE_MAX) {
-            console.log("[AuthProvider] School age user exceeded max age at login, age:", currentAge);
-            await safeSignOut("sign-in blocked by school-age max age");
-            throw new Error(
-              `Your age (${currentAge}) now exceeds the maximum allowable age (${SCHOOL_AGE_MAX}) for the School Age Edition. Your access has been disabled. Please register for the College Years or Careers edition.`
-            );
-          }
-        }
-
         const profile = buildProfileFromSession(data.session, mergedExisting, version);
         setUser(profile);
         setSession(data.session);
@@ -690,19 +613,8 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
         // does not trigger a re-render when released — without this, users
         // could remain on the auth stack (e.g. Welcome "Select Your Edition")
         // even though their session and profile are restored.
-        const needsParentVerification =
-          profile.registeredVersion === "school" &&
-          profile.age != null &&
-          parseInt(profile.age, 10) < 13 &&
-          !profile.parentEmailVerified;
-
-        if (needsParentVerification) {
-          console.log("[AuthProvider] post-signIn redirect -> /(auth)/parent-verify");
-          router.replace("/(auth)/parent-verify");
-        } else {
-          console.log("[AuthProvider] post-signIn redirect -> /");
-          router.replace("/");
-        }
+        console.log("[AuthProvider] post-signIn redirect -> /");
+        router.replace("/");
         lastSignedInAtRef.current = Date.now();
       }
       } catch (err) {
@@ -779,15 +691,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
           console.log("[AuthProvider] OAuth enforceSubscriptionAccessAfterLogin failed (non-fatal):", subErr);
         }
 
-        const needsParentVerification =
-          profile.registeredVersion === "school" &&
-          profile.age != null &&
-          parseInt(profile.age, 10) < 13 &&
-          !profile.parentEmailVerified;
-
-        if (needsParentVerification) {
-          router.replace("/(auth)/parent-verify");
-        } else if (isNewUser) {
+        if (isNewUser) {
           console.log("[AuthProvider] OAuth new user — navigating to onboarding");
           router.replace("/(auth)/onboarding-sample");
         } else {

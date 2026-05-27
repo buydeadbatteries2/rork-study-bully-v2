@@ -9,7 +9,6 @@ export default function AuthLayout() {
       <Stack.Screen name="register" />
       <Stack.Screen name="onboarding-sample" />
       <Stack.Screen name="subscription-gate" />
-      <Stack.Screen name="parent-verify" />
     </Stack>
   );
 }

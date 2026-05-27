@@ -82,7 +82,7 @@ export default function RegisterScreen() {
 
   const onOAuth = useCallback(async (provider: "google" | "apple") => {
     if (!ageConfirmed) {
-      Alert.alert("Age confirmation required", "Please confirm that you are at least 13 years old to continue.");
+      Alert.alert("Study Bully currently supports users 13 and older.");
       return;
     }
     try {
@@ -126,7 +126,7 @@ export default function RegisterScreen() {
       return;
     }
     if (!ageConfirmed) {
-      Alert.alert("Age confirmation required", "Please confirm that you are at least 13 years old to continue.");
+      Alert.alert("Study Bully currently supports users 13 and older.");
       return;
     }
 
@@ -219,7 +219,7 @@ export default function RegisterScreen() {
           <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]} testID="registerCard">
             <Text style={[styles.title, { color: theme.text }]}>Create account</Text>
             <Text style={[styles.subtitle, { color: theme.muted }]}>
-              Join Study Bully and start learning smarter
+              Join Study Bully and start learning smarter. Users must be 13 or older.
             </Text>
 
             <View style={styles.fieldGroup}>
@@ -325,7 +325,7 @@ export default function RegisterScreen() {
                 {ageConfirmed && <Check color="#FFFFFF" size={14} strokeWidth={3} />}
               </View>
               <Text style={[styles.ageConfirmText, { color: theme.text2 }]}>
-                I confirm that I am at least 13 years old.
+                I confirm I am at least 13 years old.
               </Text>
             </TouchableOpacity>
 
