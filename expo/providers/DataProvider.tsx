@@ -1003,27 +1003,38 @@ export const [DataProvider, useData] = createContextHook(() => {
       }
 
       if (!existingSub && subscription.tier) {
-        console.log("[DataProvider] runSupabaseSync: no subscription in Supabase, pushing local data");
-        const subResult = await saveSubscriptionToSupabase(
-          userId,
-          subscription.tier,
-          subscription.status ?? "active",
-          subscription.renewalDate ?? null,
-          undefined, undefined,
-          subscription.isFreeTrial,
-          subscription.trialEndsAt,
-          {
-            paused_until: null,
-            cancelled_at: subscription.cancelledAt ?? null,
-            access_until: subscription.accessUntil ?? null,
-            pre_pause_plan: null,
-            pre_pause_tier: null,
-            pause_start_date: null,
-            pause_months: null,
-            trial_used: subscription.trialUsed ?? false,
-          },
-        );
-        console.log("[DataProvider] runSupabaseSync: subscription push result:", subResult);
+        const canTrustLocalSubscription = rcCustomerInfoError ? hasFullSubscriptionAccess(subscription) : !hasFullSubscriptionAccess(subscription);
+        if (!canTrustLocalSubscription) {
+          console.log("[DataProvider] blocking subscription access because no active entitlement =", {
+            reason: "not pushing cached active subscription to Supabase after successful RevenueCat check",
+            localStatus: subscription.status,
+            localTier: subscription.tier,
+          });
+        } else {
+          console.log("[DataProvider] runSupabaseSync: no subscription in Supabase, pushing local data", {
+            trustedBecauseRevenueCatErrored: !!rcCustomerInfoError,
+          });
+          const subResult = await saveSubscriptionToSupabase(
+            userId,
+            subscription.tier,
+            subscription.status ?? "active",
+            subscription.renewalDate ?? null,
+            undefined, undefined,
+            subscription.isFreeTrial,
+            subscription.trialEndsAt,
+            {
+              paused_until: null,
+              cancelled_at: subscription.cancelledAt ?? null,
+              access_until: subscription.accessUntil ?? null,
+              pre_pause_plan: null,
+              pre_pause_tier: null,
+              pause_start_date: null,
+              pause_months: null,
+              trial_used: subscription.trialUsed ?? false,
+            },
+          );
+          console.log("[DataProvider] runSupabaseSync: subscription push result:", subResult);
+        }
       } else if (existingSub) {
         console.log("[DataProvider] runSupabaseSync: subscription already exists in Supabase, id:", existingSub.id);
       }
@@ -1054,7 +1065,7 @@ export const [DataProvider, useData] = createContextHook(() => {
       console.log("[DataProvider] runSupabaseSync error:", e);
       return false;
     }
-  }, [subscription, transactions, saveSubscriptionToSupabase, saveTransactionToSupabase, waitForSession]);
+  }, [subscription, transactions, saveSubscriptionToSupabase, saveTransactionToSupabase, waitForSession, rcCustomerInfoError]);
 
   useEffect(() => {
     if (!isHydrated || !currentUserId) return;
@@ -1135,14 +1146,17 @@ export const [DataProvider, useData] = createContextHook(() => {
       const activeEntitlements = rcCustomerInfo.entitlements?.active ?? {};
       const activeSubs = rcCustomerInfo.activeSubscriptions ?? [];
       const hasAnyActiveEntitlement = Object.keys(activeEntitlements).length > 0;
-      const hasAnyActiveSubscription = activeSubs.length > 0;
-      if (hasAnyActiveEntitlement || hasAnyActiveSubscription) {
+      console.log("[DataProvider] active RevenueCat entitlements only =", Object.keys(activeEntitlements));
+      console.log("[DataProvider] activeSubscriptions ignored for access =", activeSubs);
+      if (hasAnyActiveEntitlement) {
         console.log("[DataProvider] paywall redirect deferred: RevenueCat reports an active entitlement", {
           activeEntitlements: Object.keys(activeEntitlements),
-          activeSubs,
         });
         return;
       }
+      console.log("[DataProvider] blocking subscription access because no active entitlement =", {
+        activeSubscriptionsIgnored: activeSubs,
+      });
     } else {
       console.log("[DataProvider] paywall redirect deferred: RevenueCat customer info still null after fetch");
       return;
@@ -1167,19 +1181,17 @@ export const [DataProvider, useData] = createContextHook(() => {
       !!activeEntitlements[REVENUECAT_ENTITLEMENTS.pro] ||
       !!activeEntitlements[REVENUECAT_ENTITLEMENTS.pro_annual];
     const hasStarterEntitlement = !!activeEntitlements[REVENUECAT_ENTITLEMENTS.starter];
-    const hasProSubscription = activeSubs.some((id) => {
-      const lower = id.toLowerCase();
-      return lower.includes("pro") || lower.includes("annual");
-    });
-    const hasStarterSubscription = activeSubs.some((id) => {
-      const lower = id.toLowerCase();
-      return lower.includes("starter") || lower.includes("basic");
-    });
-    const rcSaysPro = hasProEntitlement || hasProSubscription;
-    const rcSaysStarter = !rcSaysPro && (hasStarterEntitlement || hasStarterSubscription);
-    const rcTier: SubscriptionTier | null = rcSaysPro ? "pro" : rcSaysStarter ? "starter" : null;
+    const rcTier: SubscriptionTier | null = hasProEntitlement ? "pro" : hasStarterEntitlement ? "starter" : null;
 
-    if (!rcTier) return;
+    console.log("[DataProvider] active RevenueCat entitlements only =", Object.keys(activeEntitlements));
+    console.log("[DataProvider] activeSubscriptions ignored for access =", activeSubs);
+
+    if (!rcTier) {
+      console.log("[DataProvider] blocking subscription access because no active entitlement =", {
+        activeSubscriptionsIgnored: activeSubs,
+      });
+      return;
+    }
     if (subscription.tier === rcTier && (subscription.status === "active" || subscription.status === "trial")) return;
 
     const entitlement = rcTier === "pro"
@@ -2014,8 +2026,7 @@ export const [DataProvider, useData] = createContextHook(() => {
   const rcHasActiveEntitlement = useMemo(() => {
     if (!rcCustomerInfo) return false;
     const active = rcCustomerInfo.entitlements?.active ?? {};
-    const activeSubs = rcCustomerInfo.activeSubscriptions ?? [];
-    return Object.keys(active).length > 0 || activeSubs.length > 0;
+    return Object.keys(active).length > 0;
   }, [rcCustomerInfo]);
 
   // Centralized subscription loading state. UNKNOWN until auth + remote +
@@ -2035,7 +2046,7 @@ export const [DataProvider, useData] = createContextHook(() => {
       // Network error: trust cached local/remote subscription state.
       return hasFullSubscriptionAccess(subscription);
     }
-    return hasFullSubscriptionAccess(subscription);
+    return false;
   }, [isSubscriptionLoading, subscription, rcHasActiveEntitlement, rcCustomerInfoError]);
 
   useEffect(() => {
