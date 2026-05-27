@@ -11,6 +11,8 @@ export type UserRole = "Pupil" | "Student" | "Professional" | "Adult";
 
 export type AppVersionType = "school" | "college" | "careers" | "adult";
 
+export type LearningPathType = "teen_path" | "adult_path";
+
 export type PathClassification = "Middle School" | "High School" | "College Student" | "Professional";
 
 export type GradeLevel = "elementary" | "middle" | "high";
@@ -26,6 +28,7 @@ export type UserProfile = {
   displayName: string;
   role: UserRole;
   registeredVersion: AppVersionType;
+  learningPath?: LearningPathType;
   avatarUrl?: string;
   firstName?: string;
   lastName?: string;
@@ -118,6 +121,7 @@ function profileToSupabaseRow(profile: UserProfile): Record<string, unknown> {
     display_name: profile.displayName,
     role: profile.role,
     registered_version: profile.registeredVersion,
+    learning_path: profile.learningPath ?? (profile.registeredVersion === "adult" ? "adult_path" : "teen_path"),
     avatar_url: profile.avatarUrl ?? null,
     first_name: profile.firstName ?? null,
     last_name: profile.lastName ?? null,
@@ -150,13 +154,19 @@ function profileToSupabaseRow(profile: UserProfile): Record<string, unknown> {
 }
 
 function supabaseRowToProfile(row: Record<string, unknown>): Partial<UserProfile> {
-  const registeredVersion = (row.registered_version as AppVersionType) ?? "college";
+  const rawLearningPath = row.learning_path as LearningPathType | null | undefined;
+  const legacyRegisteredVersion = row.registered_version as AppVersionType | null | undefined;
+  const learningPath: LearningPathType = rawLearningPath === "teen_path" || legacyRegisteredVersion === "school"
+    ? "teen_path"
+    : "adult_path";
+  const registeredVersion: AppVersionType = learningPath === "teen_path" ? "school" : "adult";
   return {
     userId: row.id as string,
     email: row.email as string,
     displayName: (row.display_name as string) ?? "",
-    role: (row.role as UserRole) ?? "Student",
+    role: (row.role as UserRole) ?? getRoleForVersion(registeredVersion),
     registeredVersion,
+    learningPath,
     avatarUrl: (row.avatar_url as string) ?? undefined,
     firstName: (row.first_name as string) ?? undefined,
     lastName: (row.last_name as string) ?? undefined,
@@ -317,13 +327,19 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
     (sess: Session, existingProfile: UserProfile | null, version?: AppVersionType): UserProfile => {
       const supabaseUser = sess.user;
       const email = supabaseUser.email ?? "";
-      const ver = version ?? existingProfile?.registeredVersion ?? "college";
+      const metadataVersion = supabaseUser.user_metadata?.registered_version as AppVersionType | undefined;
+      const rawVersion = version ?? existingProfile?.registeredVersion ?? metadataVersion ?? "adult";
+      const ver: AppVersionType = rawVersion === "school" || rawVersion === "adult"
+        ? rawVersion
+        : "adult";
+      const learningPath: LearningPathType = existingProfile?.learningPath ?? (ver === "school" ? "teen_path" : "adult_path");
       return {
         userId: supabaseUser.id,
         email,
         displayName: existingProfile?.displayName ?? supabaseUser.user_metadata?.display_name ?? email.split("@")[0] ?? "User",
         role: existingProfile?.role ?? getRoleForVersion(ver),
         registeredVersion: ver,
+        learningPath,
 
         avatarUrl: existingProfile?.avatarUrl,
         firstName: existingProfile?.firstName,
@@ -674,6 +690,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
               display_name: profile.displayName,
               role: profile.role,
               registered_version: profile.registeredVersion,
+              learning_path: profile.learningPath ?? (profile.registeredVersion === "school" ? "teen_path" : "adult_path"),
             };
             console.log("[AuthProvider] OAuth new user, upserting initial profile row");
             const { error: upsertErr } = await supabase.from("profiles").upsert(row, { onConflict: "id" });
@@ -725,6 +742,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
           data: {
             display_name: email.split("@")[0] ?? "User",
             registered_version: version,
+            learning_path: version === "school" ? "teen_path" : "adult_path",
           },
         },
       });
@@ -748,6 +766,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
         displayName: email.split("@")[0] ?? "User",
         role,
         registeredVersion: version,
+        learningPath: version === "school" ? "teen_path" : "adult_path",
       };
 
       if (!newProfile.userId) {

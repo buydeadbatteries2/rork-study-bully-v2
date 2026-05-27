@@ -554,6 +554,14 @@ export const [DataProvider, useData] = createContextHook(() => {
   }, [currentUserId, isHydrated, hydrateFromStorage]);
 
   useEffect(() => {
+    if (!isHydrated || !user?.registeredVersion) return;
+    const normalizedVersion: AppVersion = user.registeredVersion === "school" ? "school" : "adult";
+    if (appVersion === normalizedVersion) return;
+    console.log("[DataProvider] Syncing appVersion from authenticated profile", normalizedVersion);
+    setAppVersion(normalizedVersion);
+  }, [appVersion, isHydrated, user?.registeredVersion]);
+
+  useEffect(() => {
     if (!isHydrated) return;
     void persist(snapshot());
   }, [isHydrated, persist, snapshot]);

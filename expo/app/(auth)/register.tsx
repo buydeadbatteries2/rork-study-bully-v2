@@ -171,6 +171,7 @@ export default function RegisterScreen() {
             await updateProfile({
               displayName: row.display_name as string,
               registeredVersion: resolvedVersion,
+              learningPath,
               role: resolvedVersion === "adult" ? "Adult" : "Pupil",
             });
           }
