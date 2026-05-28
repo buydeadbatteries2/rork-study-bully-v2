@@ -603,7 +603,7 @@ export default function ProfileScreen() {
       }
 
       const planTierForDb: "starter" | "pro" = tier === "starter" ? "starter" : "pro";
-      await setPlan(planTierForDb, undefined, user?.userId, user?.registeredVersion as any, rcCustomerId);
+      await setPlan(planTierForDb, "revenuecat", user?.userId, user?.registeredVersion as any, rcCustomerId);
       setShowPlansModal(false);
       if ((tier === "pro" || tier === "pro_annual") && !subscription.trialUsed) {
         Alert.alert("Free Trial Started!", "Your 7-day free trial has begun. You can cancel anytime before it ends.");
