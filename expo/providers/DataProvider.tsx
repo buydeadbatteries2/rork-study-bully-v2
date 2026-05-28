@@ -359,6 +359,14 @@ function randomId(prefix: string) {
   return `${prefix}_${Math.random().toString(16).slice(2)}_${Date.now()}`;
 }
 
+function createDefaultSubscription(): Subscription {
+  return { plan: "starter", tier: "starter", status: "inactive", renewalDate: undefined, freeAccess: false };
+}
+
+function createDefaultDailyReactionState(): DailyReactionState {
+  return { dateKey: dateKey(new Date()), adIdsReactedTo: [], totalReactions: 0, bonusAwarded: false };
+}
+
 function normalizeQuiz(quiz: Quiz | (Omit<Quiz, "persona"> & { persona?: PersonaType })): Quiz {
   return {
     ...quiz,
@@ -381,17 +389,13 @@ export const [DataProvider, useData] = createContextHook(() => {
   } = useRevenueCat();
   const currentUserId = user?.userId ?? null;
   const prevUserIdRef = useRef<string | null>(null);
+  const isSwitchingUserRef = useRef<boolean>(true);
+  const hydratedUserIdRef = useRef<string | null>(null);
 
   const [studySources, setStudySources] = useState<StudySource[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [results, setResults] = useState<QuizResult[]>([]);
-  const [subscription, setSubscription] = useState<Subscription>({
-    plan: "starter",
-    tier: "starter",
-    status: "inactive",
-    renewalDate: undefined,
-    freeAccess: false,
-  });
+  const [subscription, setSubscription] = useState<Subscription>(createDefaultSubscription());
   const [transactions, setTransactions] = useState<Transaction[]>([]);
 
   const [snoozeCountToday, setSnoozeCountToday] = useState<number>(0);
@@ -413,17 +417,33 @@ export const [DataProvider, useData] = createContextHook(() => {
   const [hasSelectedPlan, setHasSelectedPlan] = useState<boolean>(false);
   const [freeAdsUsed, setFreeAdsUsed] = useState<number>(0);
   const [userAdReactionCounts, setUserAdReactionCounts] = useState<Record<string, number>>({});
-  const [dailyReactionState, setDailyReactionState] = useState<DailyReactionState>({
-    dateKey: dateKey(new Date()),
-    adIdsReactedTo: [],
-    totalReactions: 0,
-    bonusAwarded: false,
-  });
+  const [dailyReactionState, setDailyReactionState] = useState<DailyReactionState>(createDefaultDailyReactionState());
 
   const [isHydrated, setIsHydrated] = useState<boolean>(false);
   const [hasCheckedRemoteSubscription, setHasCheckedRemoteSubscription] = useState<boolean>(false);
 
   const lastLocalSubscriptionUpdateRef = useRef<number>(0);
+
+  const resetUserOwnedData = useCallback(() => {
+    setStudySources([]);
+    setQuizzes([]);
+    setResults([]);
+    setTransactions([]);
+    setSubscription(createDefaultSubscription());
+    setSnoozeCountToday(0);
+    setSnoozeDateKey(dateKey(new Date()));
+    setStreakCount(0);
+    setStreakLastDateKey(undefined);
+    setVersionSubscriptions([]);
+    setHasSelectedPlan(false);
+    setFreeAdsUsed(0);
+    setUserAdReactionCounts({});
+    setDailyReactionState(createDefaultDailyReactionState());
+    setBannerAds([]);
+    setBannerAdsLoaded(false);
+    setAdEntitlements({ hasSchoolAgeAds: false, hasCollegeCareersAds: false });
+    setAdEntitlementsLoaded(false);
+  }, []);
 
   const persist = useCallback(async (next: PersistedData) => {
     try {
@@ -511,33 +531,25 @@ export const [DataProvider, useData] = createContextHook(() => {
           setDailyReactionState({ dateKey: today, adIdsReactedTo: [], totalReactions: 0, bonusAwarded: false });
         }
       } else {
-        setStudySources([]);
-        setQuizzes([]);
-        setResults([]);
-        setSubscription({ plan: "starter", tier: "starter", status: "inactive", renewalDate: undefined, freeAccess: false });
-        setTransactions([]);
-        setSnoozeCountToday(0);
-        setSnoozeDateKey(dateKey(new Date()));
-        setStreakCount(0);
-        setStreakLastDateKey(undefined);
+        resetUserOwnedData();
         setAppVersion("college");
-        setVersionSubscriptions([]);
-        setHasSelectedPlan(false);
-        setFreeAdsUsed(0);
-        setUserAdReactionCounts({});
-        setDailyReactionState({ dateKey: dateKey(new Date()), adIdsReactedTo: [], totalReactions: 0, bonusAwarded: false });
       }
     } catch (e) {
       console.log("[DataProvider] hydrate error", e);
     }
-  }, []);
+  }, [resetUserOwnedData]);
 
   useEffect(() => {
     let isMounted = true;
+    isSwitchingUserRef.current = true;
+    resetUserOwnedData();
     void (async () => {
       await hydrateFromStorage(currentUserId);
+      if (!isMounted) return;
       prevUserIdRef.current = currentUserId;
-      if (isMounted) setIsHydrated(true);
+      hydratedUserIdRef.current = currentUserId;
+      isSwitchingUserRef.current = false;
+      setIsHydrated(true);
     })();
     return () => {
       isMounted = false;
@@ -548,11 +560,23 @@ export const [DataProvider, useData] = createContextHook(() => {
   useEffect(() => {
     if (!isHydrated) return;
     if (currentUserId === prevUserIdRef.current) return;
+    let isMounted = true;
     console.log("[DataProvider] User changed from", prevUserIdRef.current, "to", currentUserId, "- reloading data");
+    isSwitchingUserRef.current = true;
+    hydratedUserIdRef.current = null;
     prevUserIdRef.current = currentUserId;
     setHasCheckedRemoteSubscription(false);
-    void hydrateFromStorage(currentUserId);
-  }, [currentUserId, isHydrated, hydrateFromStorage]);
+    resetUserOwnedData();
+    void (async () => {
+      await hydrateFromStorage(currentUserId);
+      if (!isMounted) return;
+      hydratedUserIdRef.current = currentUserId;
+      isSwitchingUserRef.current = false;
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, [currentUserId, isHydrated, hydrateFromStorage, resetUserOwnedData]);
 
   useEffect(() => {
     if (!isHydrated || !user?.registeredVersion) return;
@@ -563,9 +587,17 @@ export const [DataProvider, useData] = createContextHook(() => {
   }, [appVersion, isHydrated, user?.registeredVersion]);
 
   useEffect(() => {
-    if (!isHydrated) return;
+    if (!isHydrated || isSwitchingUserRef.current || hydratedUserIdRef.current !== currentUserId) {
+      console.log("[DataProvider] persist skipped during user switch/hydration", {
+        isHydrated,
+        isSwitchingUser: isSwitchingUserRef.current,
+        hydratedUserId: hydratedUserIdRef.current,
+        currentUserId,
+      });
+      return;
+    }
     void persist(snapshot());
-  }, [isHydrated, persist, snapshot]);
+  }, [currentUserId, isHydrated, persist, snapshot]);
 
 
 

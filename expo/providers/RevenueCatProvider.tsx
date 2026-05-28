@@ -12,6 +12,7 @@ import {
   REVENUECAT_AD_PACKAGE_IDS,
   REVENUECAT_AD_PRODUCT_IDS,
   REVENUECAT_ENTITLEMENTS,
+  REVENUECAT_OFFERING,
   REVENUECAT_PACKAGE_IDS,
   REVENUECAT_PRODUCT_IDS,
 } from "@/constants/colors";
@@ -105,7 +106,6 @@ function getProductLookupIdentifiers(productId: string): string[] {
     process.env.EXPO_PUBLIC_REVENUECAT_STARTER_ANDROID_PRODUCT_ID,
     "starter_monthly",
     "study_bully_starter_plan_basic",
-    "study_bully_starter_plan",
     "study_bully_starter",
     "$rc_monthly",
     "test_monthly_starter",
@@ -122,7 +122,6 @@ function getProductLookupIdentifiers(productId: string): string[] {
     process.env.EXPO_PUBLIC_REVENUECAT_PRO_ANDROID_PRODUCT_ID,
     "pro_monthly",
     "stuby_bully_pro_plan",
-    "study_bully_pro_plan",
     "study_bully_pro",
     "Monthly_Pro",
     "monthly",
@@ -611,10 +610,29 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
       }
 
       const latestOfferings = offeringsQuery.data ?? (await offeringsQuery.refetch()).data ?? null;
+      const isSubscriptionOfferingPurchase = preferredOfferingId === REVENUECAT_OFFERING;
+      const subscriptionOffering = isSubscriptionOfferingPurchase ? latestOfferings?.all[REVENUECAT_OFFERING] ?? null : null;
+      const availableSubscriptionPackages = subscriptionOffering?.availablePackages ?? [];
       const targetPackage = findPackageByProductId(productId, latestOfferings, preferredOfferingId);
+
+      if (isSubscriptionOfferingPurchase) {
+        console.log("[RevenueCat] subscription offering =", subscriptionOffering?.identifier ?? null);
+        console.log("[RevenueCat] available subscription packages =", availableSubscriptionPackages.map((pkg) => ({
+          identifier: pkg.identifier,
+          productIdentifier: pkg.product.identifier,
+        })));
+        console.log("[RevenueCat] requested productId =", productId);
+        console.log("[RevenueCat] matched package identifier =", targetPackage?.identifier ?? null);
+        console.log("[RevenueCat] matched package product identifier =", targetPackage?.product.identifier ?? null);
+      }
 
       if (targetPackage) {
         return purchaseMutation.mutateAsync(targetPackage);
+      }
+
+      if (isSubscriptionOfferingPurchase) {
+        console.log("[RevenueCat] direct product fallback blocked for subscription =", productId);
+        throw new Error("This subscription is not configured in the RevenueCat subscription offering.");
       }
 
       const directStoreProduct = await findStoreProductByProductId(productId);
@@ -873,8 +891,10 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
   );
 
   const loginUser = useCallback(
-    async (userId: string) => {
-      if (!isReady) return;
+    async (userId: string): Promise<CustomerInfo> => {
+      if (!isReady) {
+        throw new Error("Payments are unavailable right now. Please try again in a moment.");
+      }
       console.log("[RevenueCat] Logging in user:", userId);
       try {
         console.log("[RevenueCat] loginUser: logging in without pre-logout");
@@ -882,12 +902,14 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
         console.log("[RevenueCat] Login successful, active entitlements:", JSON.stringify(Object.keys(customerInfo.entitlements.active)));
         queryClient.setQueryData(["revenuecat", "customerInfo"], customerInfo);
         await syncCustomerInfoToSupabase(customerInfo, userId);
+        return customerInfo;
       } catch (error) {
         const normalizedError = normalizeRevenueCatError(
           error,
           "Unable to connect your account to RevenueCat right now. Please try again.",
         );
         console.log("[RevenueCat] Login error:", normalizedError.message, error);
+        throw normalizedError;
       }
     },
     [isReady, queryClient, syncCustomerInfoToSupabase],

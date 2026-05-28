@@ -22,7 +22,10 @@ export function RevenueCatAuthSync() {
     if (nextUserId && lastRevenueCatUserIdRef.current !== nextUserId) {
       lastRevenueCatUserIdRef.current = nextUserId;
       console.log("[RevenueCatAuthSync] Syncing RevenueCat login for user:", nextUserId);
-      void loginUser(nextUserId);
+      void loginUser(nextUserId).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : "Unknown RevenueCat login error";
+        console.log("[RevenueCatAuthSync] RevenueCat background login error:", message);
+      });
       return;
     }
 
