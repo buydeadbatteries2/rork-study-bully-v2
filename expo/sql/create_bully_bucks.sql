@@ -218,7 +218,7 @@ begin
 end;
 $$;
 
--- Reward battle winner (idempotent per battle)
+-- Battle rewards are validated server-side. The client cannot choose an arbitrary winner.
 create or replace function public.reward_battle_winner(
   p_winner_user_id uuid,
   p_battle_id text
@@ -227,12 +227,15 @@ returns integer
 language plpgsql
 security definer
 set search_path = public
-as $$
+as $reward_battle_winner$
 declare
   uid uuid := auth.uid();
+  battle_uuid uuid;
+  calculated_winner_user_id text;
+  completed_participant_count integer;
   new_balance integer;
   existing_id uuid;
-  idem_key text := 'battle_win_' || p_battle_id;
+  idem_key text;
 begin
   if uid is null then
     raise exception 'not_authenticated';
@@ -240,12 +243,78 @@ begin
   if p_winner_user_id is null then
     raise exception 'invalid_winner';
   end if;
+  if p_battle_id is null or btrim(p_battle_id) = '' then
+    raise exception 'invalid_battle_id';
+  end if;
 
-  select id into existing_id from public.bully_bucks_ledger
-    where user_id = p_winner_user_id and idempotency_key = idem_key
+  begin
+    battle_uuid := p_battle_id::uuid;
+  exception when invalid_text_representation then
+    raise exception 'invalid_battle_id';
+  end;
+
+  idem_key := 'battle_win_' || battle_uuid::text;
+
+  perform 1
+    from public.battles
+    where id = battle_uuid
+    for update;
+  if not found then
+    raise exception 'battle_not_found';
+  end if;
+
+  if not exists (
+    select 1
+    from public.battle_participants
+    where battle_id = battle_uuid
+      and user_id = uid::text
+  ) then
+    raise exception 'caller_not_participant';
+  end if;
+
+  if not exists (
+    select 1
+    from public.battle_participants
+    where battle_id = battle_uuid
+      and user_id = p_winner_user_id::text
+  ) then
+    raise exception 'winner_not_participant';
+  end if;
+
+  select count(*) into completed_participant_count
+    from public.battle_participants
+    where battle_id = battle_uuid
+      and status = 'completed';
+
+  if coalesce(completed_participant_count, 0) < 2 then
+    raise exception 'not_enough_completed_participants';
+  end if;
+
+  select user_id into calculated_winner_user_id
+    from public.battle_participants
+    where battle_id = battle_uuid
+      and status = 'completed'
+      and score is not null
+    order by score desc, time_taken_seconds asc nulls last, completed_at asc nulls last, user_id asc
+    limit 1;
+
+  if calculated_winner_user_id is null then
+    raise exception 'winner_could_not_be_calculated';
+  end if;
+
+  if calculated_winner_user_id <> p_winner_user_id::text then
+    raise exception 'winner_mismatch';
+  end if;
+
+  select id into existing_id
+    from public.bully_bucks_ledger
+    where user_id = p_winner_user_id
+      and idempotency_key = idem_key
     limit 1;
   if existing_id is not null then
-    select balance into new_balance from public.bully_bucks_wallets where user_id = p_winner_user_id;
+    select balance into new_balance
+      from public.bully_bucks_wallets
+      where user_id = p_winner_user_id;
     return coalesce(new_balance, 0);
   end if;
 
@@ -259,12 +328,20 @@ begin
     returning balance into new_balance;
 
   insert into public.bully_bucks_ledger (user_id, amount, reason, source, idempotency_key, transaction_type)
-  values (p_winner_user_id, 1, 'battle_win_reward', p_battle_id, idem_key, 'credit');
+  values (p_winner_user_id, 1, 'battle_win_reward', battle_uuid::text, idem_key, 'credit');
+
+  update public.battles
+    set winner_id = p_winner_user_id::text,
+        status = 'completed',
+        completed_at = coalesce(completed_at, now())
+    where id = battle_uuid;
 
   return new_balance;
 end;
-$$;
+$reward_battle_winner$;
 
+revoke execute on function public.reward_battle_winner(uuid, text) from anon;
+revoke execute on function public.reward_battle_winner(uuid, text) from public;
 grant execute on function public.get_bully_bucks_balance() to authenticated;
 grant execute on function public.spend_bully_bucks(integer, text, text, text) to authenticated;
 grant execute on function public.unlock_bully_character(text, text, integer) to authenticated;
