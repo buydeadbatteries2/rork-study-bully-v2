@@ -721,23 +721,20 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
       const existingSubscription = existing as { id: string; free_access?: boolean | null; status?: string | null; renewal_date?: string | null; access_until?: string | null; paused_until?: string | null; tier?: string | null; plan?: string | null } | null;
       const hasFreeAccess = existingSubscription?.free_access === true;
 
-      const hasActiveRCSubscriptions = (info.activeSubscriptions ?? []).length > 0;
-      const proActiveSubscriptionId = (info.activeSubscriptions ?? []).find((identifier) => isProSubscriptionIdentifier(identifier)) ?? null;
-      const hasProEntitlement = !!proEntitlement;
-      const hasProAnnualEntitlement = !!proAnnualEntitlement;
-      const hasAnyProEntitlement = hasProEntitlement || hasProAnnualEntitlement;
-      const hasAnyProBillingSignal = hasAnyProEntitlement || !!proActiveSubscriptionId || isProSubscriptionIdentifier(subscriptionEntitlement?.productIdentifier ?? null);
-      const tier: "starter" | "pro" = hasFreeAccess || hasAnyProBillingSignal ? "pro" : "starter";
+      console.log("[RevenueCat] activeSubscriptions ignored for access", activeSubscriptions);
+      const hasProEntitlement = !!proEntitlement || !!proAnnualEntitlement;
+      const hasStarterEntitlement = !!starterEntitlement;
+      const entitlementTier: "starter" | "pro" | null = hasProEntitlement ? "pro" : hasStarterEntitlement ? "starter" : null;
+      const existingTier = existingSubscription?.tier === "starter" ? "starter" : "pro";
+      const tier: "starter" | "pro" = entitlementTier ?? existingTier;
 
+      console.log("[RevenueCat] entitlement tier =", entitlementTier);
       console.log(
         "[RevenueCat] syncToSupabase: tier determination:",
         "hasFreeAccess=", hasFreeAccess,
         "hasExisting=", !!existingSubscription,
         "hasProEntitlement=", hasProEntitlement,
-        "hasProAnnualEntitlement=", hasProAnnualEntitlement,
-        "hasStarterEntitlement=", !!starterEntitlement,
-        "hasActiveRCSubs=", hasActiveRCSubscriptions,
-        "proActiveSubscriptionId=", proActiveSubscriptionId,
+        "hasStarterEntitlement=", hasStarterEntitlement,
         "resolvedTier=", tier,
       );
 
@@ -746,18 +743,21 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
         ? new Date(existingSubscription.access_until ?? existingSubscription.renewal_date ?? "").getTime()
         : 0;
       const isCancelledStillInPeriod = (existingStatus === "cancelled" || existingStatus === "canceled") && periodEndMs > 0 && Date.now() <= periodEndMs;
-      const status = hasFreeAccess || subscriptionEntitlement || hasActiveRCSubscriptions
+      const status = hasFreeAccess || entitlementTier !== null
         ? "active"
         : isCancelledStillInPeriod
           ? "cancelled"
           : periodEndMs > 0 && Date.now() > periodEndMs
             ? "expired"
             : "inactive";
+      if (!hasFreeAccess && entitlementTier === null) {
+        console.log("[RevenueCat] no active entitlement, not activating subscription");
+      }
       const proAnnualPurchaseDate = proAnnualEntitlement?.originalPurchaseDate ?? proAnnualEntitlement?.latestPurchaseDate ?? null;
       const proAnnualRenewalDate = proAnnualPurchaseDate
         ? new Date(new Date(proAnnualPurchaseDate).getTime() + 365 * 24 * 60 * 60 * 1000).toISOString()
         : null;
-      const productId = (tier === "pro" ? proActiveSubscriptionId : null) ?? subscriptionEntitlement?.productIdentifier ?? (info.activeSubscriptions ?? [])[0] ?? null;
+      const productId = subscriptionEntitlement?.productIdentifier ?? (info.activeSubscriptions ?? [])[0] ?? null;
       const expirationDate = proAnnualRenewalDate ?? subscriptionEntitlement?.expirationDate ?? getCustomerInfoExpirationDate(info, productId);
       const now = new Date().toISOString();
       const payload: Record<string, unknown> = {
@@ -799,10 +799,10 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
         }
       } else {
         const hasAnyActiveEntitlement = Object.keys(info.entitlements.active).length > 0;
-        const hasActiveRCSubs = (info.activeSubscriptions ?? []).length > 0;
 
-        if (!hasAnyActiveEntitlement && !hasActiveRCSubs && !hasFreeAccess) {
-          console.log("[RevenueCat] syncToSupabase: skipping INSERT for new user with no active entitlements or subscriptions", targetUserId);
+        if (!hasAnyActiveEntitlement && !hasFreeAccess) {
+          console.log("[RevenueCat] no active entitlement, not activating subscription");
+          console.log("[RevenueCat] syncToSupabase: skipping INSERT for new user with no active entitlements", targetUserId);
         } else {
           const { error } = await supabase
             .from("app_subscriptions")
