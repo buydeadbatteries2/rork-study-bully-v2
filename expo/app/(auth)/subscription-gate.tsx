@@ -128,7 +128,7 @@ function getPlanDetails(version: string) {
 export default function SubscriptionGateScreen() {
   const { theme, mode } = useTheme();
   const { user, session, isAuthLoading, restoreUserFromCurrentSession } = useAuth();
-  const { appVersion, subscription, setPlan, setHasSelectedPlan, syncSubscriptionFromSupabase } = useData();
+  const { appVersion, subscription, hasActiveSubscription, setPlan, setHasSelectedPlan, syncSubscriptionFromSupabase } = useData();
   const { purchaseProduct, isPurchasing, isReady: rcReady, hasEntitlement, restorePurchases, isLoadingCustomerInfo, isCustomerInfoFetched } = useRevenueCat();
 
   const [selectedPlan, setSelectedPlan] = useState<PlanOption>("pro_annual");
@@ -257,6 +257,31 @@ export default function SubscriptionGateScreen() {
     }
   }, [selectedPlan, isAuthLoading, rcReady, isLoadingCustomerInfo, isCustomerInfoFetched, restorePurchases, reactivateAccess]);
 
+  const onBackPress = useCallback(() => {
+    playTap();
+
+    if (hasActiveSubscription === true) {
+      if (safeCanGoBack()) {
+        router.back();
+        return;
+      }
+      router.replace("/");
+      return;
+    }
+
+    console.log("[SubscriptionGate] blocked back navigation to app because subscription is not verified", {
+      hasActiveSubscription,
+      hasSignedInUser: !!(user?.userId ?? session?.user.id),
+      freeAccess: subscription.freeAccess === true,
+    });
+
+    if (user?.userId || session?.user.id) {
+      return;
+    }
+
+    router.replace("/(auth)/welcome");
+  }, [hasActiveSubscription, playTap, session?.user.id, subscription.freeAccess, user?.userId]);
+
   const onConfirm = useCallback(async () => {
     try {
       setIsLoading(true);
@@ -341,14 +366,7 @@ export default function SubscriptionGateScreen() {
       >
         <TouchableOpacity
           style={styles.backArrow}
-          onPress={() => {
-            playTap();
-            if (safeCanGoBack()) {
-              router.back();
-            } else {
-              router.replace('/(tabs)/(home)');
-            }
-          }}
+          onPress={onBackPress}
           activeOpacity={0.7}
           testID="subscriptionBackBtn"
         >
