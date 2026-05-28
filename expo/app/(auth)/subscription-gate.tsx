@@ -129,7 +129,7 @@ export default function SubscriptionGateScreen() {
   const { theme, mode } = useTheme();
   const { user, session, isAuthLoading, restoreUserFromCurrentSession } = useAuth();
   const { appVersion, subscription, hasActiveSubscription, setPlan, setHasSelectedPlan, syncSubscriptionFromSupabase } = useData();
-  const { purchaseProduct, isPurchasing, isReady: rcReady, hasEntitlement, restorePurchases, isLoadingCustomerInfo, isCustomerInfoFetched } = useRevenueCat();
+  const { purchaseProduct, isPurchasing, isReady: rcReady, hasEntitlement, restorePurchases, isLoadingCustomerInfo, isCustomerInfoFetched, loginUser } = useRevenueCat();
 
   const [selectedPlan, setSelectedPlan] = useState<PlanOption>("pro_annual");
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -321,6 +321,17 @@ export default function SubscriptionGateScreen() {
 
       console.log("[SubscriptionGate] expectedEntitlementId =", expectedEntitlementId);
 
+      let authenticatedUserId = user?.userId ?? session?.user.id ?? null;
+      if (!authenticatedUserId) {
+        const safeSession = await getSafeSession();
+        authenticatedUserId = safeSession?.user.id ?? null;
+      }
+
+      if (authenticatedUserId) {
+        console.log("[SubscriptionGate] ensuring RevenueCat login before purchase");
+        await loginUser(authenticatedUserId);
+      }
+
       console.log("[SubscriptionGate] Purchasing RC product:", rcProductId, "from offering:", REVENUECAT_OFFERING);
       const purchasedInfo = await purchaseProduct(rcProductId, REVENUECAT_OFFERING);
       const rcCustomerId = purchasedInfo.originalAppUserId;
@@ -355,7 +366,7 @@ export default function SubscriptionGateScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedPlan, rcReady, hasEntitlement, isCurrentlyProSubscriber, purchaseProduct, reactivateAccess, isAuthLoading, isLoadingCustomerInfo, isCustomerInfoFetched]);
+  }, [selectedPlan, rcReady, hasEntitlement, isCurrentlyProSubscriber, purchaseProduct, reactivateAccess, isAuthLoading, isLoadingCustomerInfo, isCustomerInfoFetched, loginUser, session?.user.id, user?.userId]);
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>

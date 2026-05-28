@@ -877,13 +877,7 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
       if (!isReady) return;
       console.log("[RevenueCat] Logging in user:", userId);
       try {
-        try {
-          console.log("[RevenueCat] Logging out anonymous user before login to prevent purchase transfer");
-          await runRevenueCatOperation("logOut", async () => Purchases.logOut());
-        } catch (logoutErr) {
-          console.log("[RevenueCat] Pre-login logout failed (non-critical):", logoutErr);
-        }
-
+        console.log("[RevenueCat] loginUser: logging in without pre-logout");
         const { customerInfo } = await runRevenueCatOperation("logIn", async () => Purchases.logIn(userId));
         console.log("[RevenueCat] Login successful, active entitlements:", JSON.stringify(Object.keys(customerInfo.entitlements.active)));
         queryClient.setQueryData(["revenuecat", "customerInfo"], customerInfo);

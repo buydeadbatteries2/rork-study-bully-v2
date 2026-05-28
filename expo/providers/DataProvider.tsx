@@ -1120,31 +1120,44 @@ export const [DataProvider, useData] = createContextHook(() => {
   useEffect(() => {
     if (!isHydrated || isAuthLoading || !currentUserId) return;
 
-    const isOnSubscriptionGate = segments[0] === "(auth)" && segments[1] === "subscription-gate";
+    const isInAuthGroup = segments[0] === "(auth)";
+    const authScreen = segments[1];
+    const isOnSubscriptionGate = isInAuthGroup && authScreen === "subscription-gate";
+    const isOnOnboardingFlow = isInAuthGroup && authScreen !== "subscription-gate";
+
     if (isOnSubscriptionGate) return;
+
+    if (isOnOnboardingFlow) {
+      console.log("[DataProvider] paywall skipped: user is still in onboarding/auth flow");
+      return;
+    }
 
     if (subscription.freeAccess === true) {
       console.log("[DataProvider] paywall redirect skipped because free_access is true");
       return;
     }
 
+    const cachedHasAccess = hasFullSubscriptionAccess(subscription);
+
     if (!hasCheckedRemoteSubscription) {
-      console.log("[DataProvider] paywall redirect deferred: remote subscription not yet checked");
+      if (cachedHasAccess) {
+        console.log("[DataProvider] paywall deferred: trusting Supabase active subscription while RevenueCat reconnects");
+      } else {
+        console.log("[DataProvider] paywall redirect deferred: remote subscription not yet checked");
+      }
       return;
     }
 
-    if (isLoadingRcCustomerInfo) {
-      console.log("[DataProvider] paywall redirect deferred: RevenueCat customer info still loading");
-      return;
-    }
-
-    if (!isRcCustomerInfoFetched) {
-      console.log("[DataProvider] paywall redirect deferred: RevenueCat has not finished its first fetch");
+    if (isLoadingRcCustomerInfo || !isRcCustomerInfoFetched) {
+      if (cachedHasAccess) {
+        console.log("[DataProvider] paywall deferred: trusting Supabase active subscription while RevenueCat reconnects");
+      } else {
+        console.log("[DataProvider] paywall redirect deferred: RevenueCat customer info still loading");
+      }
       return;
     }
 
     if (rcCustomerInfoError) {
-      const cachedHasAccess = hasFullSubscriptionAccess(subscription);
       console.log("[DataProvider] paywall redirect deferred: RevenueCat customer info errored, trusting cached subscription state", {
         cachedHasAccess,
       });
@@ -1155,7 +1168,25 @@ export const [DataProvider, useData] = createContextHook(() => {
     }
 
     if (!rcCustomerInfo) {
-      console.log("[DataProvider] paywall redirect deferred: RevenueCat customer info still null after fetch");
+      if (cachedHasAccess) {
+        console.log("[DataProvider] paywall deferred: trusting Supabase active subscription while RevenueCat reconnects");
+      } else {
+        console.log("[DataProvider] paywall redirect deferred: RevenueCat customer info still null after fetch");
+      }
+      return;
+    }
+
+    const rcAppUserId = rcCustomerInfo.originalAppUserId ?? null;
+    const rcInfoMatchesCurrentUser = rcAppUserId === currentUserId;
+    if (!rcInfoMatchesCurrentUser) {
+      console.log("[DataProvider] paywall deferred: RevenueCat customerInfo does not match current user", {
+        rcAppUserId,
+        currentUserId,
+        isAnonymousRevenueCatUser: rcAppUserId?.startsWith("$RCAnonymousID:") === true,
+      });
+      if (cachedHasAccess) {
+        console.log("[DataProvider] paywall deferred: trusting Supabase active subscription while RevenueCat reconnects");
+      }
       return;
     }
 
@@ -1175,12 +1206,23 @@ export const [DataProvider, useData] = createContextHook(() => {
       localStatusIgnored: subscription.status,
       localTierIgnored: subscription.tier,
     });
+    console.log("[DataProvider] paywall enforced: current RevenueCat user has no active entitlement");
     console.log("[DataProvider] enforcing paywall redirect");
     router.replace("/(auth)/subscription-gate");
   }, [currentUserId, isAuthLoading, isHydrated, segments, subscription, hasCheckedRemoteSubscription, rcCustomerInfo, isLoadingRcCustomerInfo, isRcCustomerInfoFetched, rcCustomerInfoError]);
 
   useEffect(() => {
     if (!isHydrated || !currentUserId || !rcCustomerInfo) return;
+
+    const rcAppUserId = rcCustomerInfo.originalAppUserId ?? null;
+    if (rcAppUserId !== currentUserId) {
+      console.log("[DataProvider] paywall deferred: RevenueCat customerInfo does not match current user", {
+        rcAppUserId,
+        currentUserId,
+        isAnonymousRevenueCatUser: rcAppUserId?.startsWith("$RCAnonymousID:") === true,
+      });
+      return;
+    }
 
     const activeEntitlements = rcCustomerInfo.entitlements?.active ?? {};
     const activeSubs = rcCustomerInfo.activeSubscriptions ?? [];
