@@ -2,7 +2,7 @@ import createContextHook from "@nkzw/create-context-hook";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
-import { router } from "expo-router";
+import { router, useSegments } from "expo-router";
 import {
   fetchAllBannerAds,
   fetchBannerAdsByUser,
@@ -371,7 +371,8 @@ function normalizeQuiz(quiz: Quiz | (Omit<Quiz, "persona"> & { persona?: Persona
 }
 
 export const [DataProvider, useData] = createContextHook(() => {
-  const { user } = useAuth();
+  const { user, isAuthLoading } = useAuth();
+  const segments = useSegments();
   const {
     customerInfo: rcCustomerInfo,
     isLoadingCustomerInfo: isLoadingRcCustomerInfo,
@@ -1117,10 +1118,15 @@ export const [DataProvider, useData] = createContextHook(() => {
   }, [currentUserId, isHydrated, syncSubscriptionFromSupabase]);
 
   useEffect(() => {
-    if (!isHydrated || !currentUserId) return;
-    if (subscription.freeAccess === true) return;
+    if (!isHydrated || isAuthLoading || !currentUserId) return;
 
-    if (!isSubscriptionLocked(subscription)) return;
+    const isOnSubscriptionGate = segments[0] === "(auth)" && segments[1] === "subscription-gate";
+    if (isOnSubscriptionGate) return;
+
+    if (subscription.freeAccess === true) {
+      console.log("[DataProvider] paywall redirect skipped because free_access is true");
+      return;
+    }
 
     if (!hasCheckedRemoteSubscription) {
       console.log("[DataProvider] paywall redirect deferred: remote subscription not yet checked");
@@ -1138,39 +1144,40 @@ export const [DataProvider, useData] = createContextHook(() => {
     }
 
     if (rcCustomerInfoError) {
-      console.log("[DataProvider] paywall redirect deferred: RevenueCat customer info errored, trusting cached subscription state");
+      const cachedHasAccess = hasFullSubscriptionAccess(subscription);
+      console.log("[DataProvider] paywall redirect deferred: RevenueCat customer info errored, trusting cached subscription state", {
+        cachedHasAccess,
+      });
+      if (cachedHasAccess) return;
+      console.log("[DataProvider] enforcing paywall redirect");
+      router.replace("/(auth)/subscription-gate");
       return;
     }
 
-    if (rcCustomerInfo) {
-      const activeEntitlements = rcCustomerInfo.entitlements?.active ?? {};
-      const activeSubs = rcCustomerInfo.activeSubscriptions ?? [];
-      const hasAnyActiveEntitlement = Object.keys(activeEntitlements).length > 0;
-      console.log("[DataProvider] active RevenueCat entitlements only =", Object.keys(activeEntitlements));
-      console.log("[DataProvider] activeSubscriptions ignored for access =", activeSubs);
-      if (hasAnyActiveEntitlement) {
-        console.log("[DataProvider] paywall redirect deferred: RevenueCat reports an active entitlement", {
-          activeEntitlements: Object.keys(activeEntitlements),
-        });
-        return;
-      }
-      console.log("[DataProvider] blocking subscription access because no active entitlement =", {
-        activeSubscriptionsIgnored: activeSubs,
-      });
-    } else {
+    if (!rcCustomerInfo) {
       console.log("[DataProvider] paywall redirect deferred: RevenueCat customer info still null after fetch");
       return;
     }
 
-    const sinceLocalUpdateMs = Date.now() - lastLocalSubscriptionUpdateRef.current;
-    if (sinceLocalUpdateMs < 30_000) {
-      console.log("[DataProvider] paywall redirect deferred: local subscription was just updated", { sinceLocalUpdateMs });
+    const activeEntitlements = rcCustomerInfo.entitlements?.active ?? {};
+    const activeSubs = rcCustomerInfo.activeSubscriptions ?? [];
+    const hasAnyActiveEntitlement = Object.keys(activeEntitlements).length > 0;
+    console.log("[DataProvider] active RevenueCat entitlements only =", Object.keys(activeEntitlements));
+    console.log("[DataProvider] activeSubscriptions ignored for access =", activeSubs);
+
+    if (hasAnyActiveEntitlement) {
+      console.log("[DataProvider] paywall redirect skipped because active entitlement exists");
       return;
     }
 
-    // Paywall auto-redirect removed per product decision — never force users to the subscription gate.
-    console.log("[DataProvider] Subscription locked but auto-paywall redirect disabled. Status:", getEffectiveSubscriptionStatus(subscription));
-  }, [currentUserId, isHydrated, router, subscription, hasCheckedRemoteSubscription, rcCustomerInfo, isLoadingRcCustomerInfo, isRcCustomerInfoFetched, rcCustomerInfoError]);
+    console.log("[DataProvider] blocking subscription access because no active entitlement =", {
+      activeSubscriptionsIgnored: activeSubs,
+      localStatusIgnored: subscription.status,
+      localTierIgnored: subscription.tier,
+    });
+    console.log("[DataProvider] enforcing paywall redirect");
+    router.replace("/(auth)/subscription-gate");
+  }, [currentUserId, isAuthLoading, isHydrated, segments, subscription, hasCheckedRemoteSubscription, rcCustomerInfo, isLoadingRcCustomerInfo, isRcCustomerInfoFetched, rcCustomerInfoError]);
 
   useEffect(() => {
     if (!isHydrated || !currentUserId || !rcCustomerInfo) return;
