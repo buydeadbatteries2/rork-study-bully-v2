@@ -890,15 +890,41 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
     [customerInfoQuery.data],
   );
 
+  const getCurrentAppUserId = useCallback(async (): Promise<string | null> => {
+    const didConfigure = await ensureRevenueCatConfigured();
+    if (!didConfigure) {
+      console.log("[RevenueCat] current App User ID =", null);
+      return null;
+    }
+
+    try {
+      const appUserId = await runRevenueCatOperation("getAppUserID", async () => Purchases.getAppUserID());
+      console.log("[RevenueCat] current App User ID =", appUserId);
+      return appUserId ?? null;
+    } catch (error) {
+      console.log("[RevenueCat] current App User ID unavailable", error);
+      return null;
+    }
+  }, []);
+
   const loginUser = useCallback(
     async (userId: string): Promise<CustomerInfo> => {
       if (!isReady) {
         throw new Error("Payments are unavailable right now. Please try again in a moment.");
       }
-      console.log("[RevenueCat] Logging in user:", userId);
+      console.log("[RevenueCat] loginUser requested userId =", userId);
       try {
         console.log("[RevenueCat] loginUser: logging in without pre-logout");
         const { customerInfo } = await runRevenueCatOperation("logIn", async () => Purchases.logIn(userId));
+        const currentAppUserId = await getCurrentAppUserId();
+        console.log("[RevenueCat] loginUser current App User ID after login =", currentAppUserId);
+        console.log("[RevenueCat] loginUser originalAppUserId =", customerInfo.originalAppUserId);
+        console.log("[RevenueCat] loginUser aliases/original may differ; current App User ID is the authority");
+
+        if (currentAppUserId !== userId) {
+          throw new Error("Payments are still connecting to your account. Please wait a moment and try again.");
+        }
+
         console.log("[RevenueCat] Login successful, active entitlements:", JSON.stringify(Object.keys(customerInfo.entitlements.active)));
         queryClient.setQueryData(["revenuecat", "customerInfo"], customerInfo);
         await syncCustomerInfoToSupabase(customerInfo, userId);
@@ -912,7 +938,7 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
         throw normalizedError;
       }
     },
-    [isReady, queryClient, syncCustomerInfoToSupabase],
+    [getCurrentAppUserId, isReady, queryClient, syncCustomerInfoToSupabase],
   );
 
   const logoutUser = useCallback(async () => {
@@ -947,6 +973,7 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
     hasEntitlement,
     loginUser,
     logoutUser,
+    getCurrentAppUserId,
     reconnectRevenueCat,
     refetchCustomerInfo: customerInfoQuery.refetch,
   }), [
@@ -968,6 +995,7 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
     hasEntitlement,
     loginUser,
     logoutUser,
+    getCurrentAppUserId,
     reconnectRevenueCat,
     customerInfoQuery.refetch,
   ]);

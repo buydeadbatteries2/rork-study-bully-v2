@@ -131,7 +131,8 @@ export const DarkTheme: AppTheme = {
   },
 };
 
-// Product/package/entitlement IDs must exactly match RevenueCat and App Store Connect. Do not auto-correct stuby_bully_pro_plan.
+// Product/package/entitlement IDs must exactly match RevenueCat and App Store Connect.
+// Do not auto-correct stuby_bully_pro_plan.
 export const REVENUECAT_OFFERING =
   process.env.EXPO_PUBLIC_REVENUECAT_SUBSCRIPTION_OFFERING ?? "study_bully_subscriptions";
 export const REVENUECAT_AD_OFFERING = process.env.EXPO_PUBLIC_REVENUECAT_AD_OFFERING ?? "study_bully_ad_space";

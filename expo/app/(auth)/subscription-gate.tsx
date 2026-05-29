@@ -129,7 +129,7 @@ export default function SubscriptionGateScreen() {
   const { theme, mode } = useTheme();
   const { user, session, isAuthLoading, restoreUserFromCurrentSession } = useAuth();
   const { appVersion, subscription, hasActiveSubscription, setPlan, setHasSelectedPlan, syncSubscriptionFromSupabase } = useData();
-  const { purchaseProduct, isPurchasing, isReady: rcReady, hasEntitlement, restorePurchases, isLoadingCustomerInfo, isCustomerInfoFetched, loginUser } = useRevenueCat();
+  const { purchaseProduct, isPurchasing, isReady: rcReady, hasEntitlement, restorePurchases, isLoadingCustomerInfo, isCustomerInfoFetched, loginUser, getCurrentAppUserId } = useRevenueCat();
 
   const [selectedPlan, setSelectedPlan] = useState<PlanOption>("pro_annual");
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -333,10 +333,13 @@ export default function SubscriptionGateScreen() {
 
       console.log("[SubscriptionGate] ensuring RevenueCat login before purchase");
       const loginInfo = await loginUser(authenticatedUserId);
-      if (loginInfo.originalAppUserId !== authenticatedUserId) {
+      const currentRcUserId = await getCurrentAppUserId();
+      console.log("[SubscriptionGate] RevenueCat current App User ID before purchase =", currentRcUserId);
+      console.log("[SubscriptionGate] RevenueCat originalAppUserId may be alias/original only =", loginInfo.originalAppUserId);
+      if (currentRcUserId !== authenticatedUserId) {
         console.log("[SubscriptionGate] RevenueCat login mismatch before purchase", {
           authenticatedUserId,
-          revenueCatUserId: loginInfo.originalAppUserId,
+          revenueCatUserId: currentRcUserId,
         });
         throw new Error("Payments are still connecting to your account. Please wait a moment and try again.");
       }
@@ -345,20 +348,22 @@ export default function SubscriptionGateScreen() {
       console.log("[SubscriptionGate] Purchasing RC product:", rcProductId, "from offering:", REVENUECAT_OFFERING);
       const purchasedInfo = await purchaseProduct(rcProductId, REVENUECAT_OFFERING);
       const rcCustomerId = purchasedInfo.originalAppUserId;
+      const postPurchaseRcUserId = await getCurrentAppUserId();
       const hasExpectedEntitlement = !!purchasedInfo.entitlements.active[expectedEntitlementId];
 
       console.log("[SubscriptionGate] RC purchase successful, customerId:", rcCustomerId);
-      console.log("[SubscriptionGate] purchase customer user id =", rcCustomerId);
+      console.log("[SubscriptionGate] purchase customer user id =", postPurchaseRcUserId);
       console.log("[SubscriptionGate] expected entitlement =", expectedEntitlementId);
       console.log("[SubscriptionGate] active entitlements after purchase =", getActiveEntitlementKeys(purchasedInfo));
       console.log("[SubscriptionGate] purchase returned active entitlements =", getActiveEntitlementKeys(purchasedInfo));
       console.log("[SubscriptionGate] RC active subscriptions:", JSON.stringify(purchasedInfo.activeSubscriptions));
       console.log("[SubscriptionGate] entitlement verified =", hasExpectedEntitlement);
 
-      if (rcCustomerId !== authenticatedUserId) {
+      if (postPurchaseRcUserId !== authenticatedUserId) {
         console.log("[SubscriptionGate] blocking access because purchase attached to wrong RevenueCat user", {
           authenticatedUserId,
-          revenueCatUserId: rcCustomerId,
+          revenueCatUserId: postPurchaseRcUserId,
+          originalAppUserId: rcCustomerId,
         });
         throw new Error("Your purchase was completed but was not attached to this account. Please tap Restore Purchases or contact support.");
       }
@@ -390,7 +395,7 @@ export default function SubscriptionGateScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedPlan, rcReady, hasEntitlement, isCurrentlyProSubscriber, purchaseProduct, reactivateAccess, isAuthLoading, isLoadingCustomerInfo, isCustomerInfoFetched, loginUser, session?.user.id, user?.userId]);
+  }, [selectedPlan, rcReady, hasEntitlement, isCurrentlyProSubscriber, purchaseProduct, reactivateAccess, isAuthLoading, isLoadingCustomerInfo, isCustomerInfoFetched, loginUser, getCurrentAppUserId, session?.user.id, user?.userId]);
 
   return (
     <View style={[styles.root, { backgroundColor: theme.background }]}>
