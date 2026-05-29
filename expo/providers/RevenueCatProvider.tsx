@@ -891,18 +891,18 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
   );
 
   const getCurrentAppUserId = useCallback(async (): Promise<string | null> => {
-    const didConfigure = await ensureRevenueCatConfigured();
-    if (!didConfigure) {
-      console.log("[RevenueCat] current App User ID =", null);
+    const configured = await ensureRevenueCatConfigured();
+    if (!configured) {
+      console.log("[RevenueCat] current App User ID unavailable: SDK not configured");
       return null;
     }
 
     try {
-      const appUserId = await runRevenueCatOperation("getAppUserID", async () => Purchases.getAppUserID());
+      const appUserId = await Purchases.getAppUserID();
       console.log("[RevenueCat] current App User ID =", appUserId);
       return appUserId ?? null;
     } catch (error) {
-      console.log("[RevenueCat] current App User ID unavailable", error);
+      console.log("[RevenueCat] current App User ID error:", error);
       return null;
     }
   }, []);

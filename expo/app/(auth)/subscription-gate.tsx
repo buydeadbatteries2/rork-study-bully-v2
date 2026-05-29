@@ -347,9 +347,10 @@ export default function SubscriptionGateScreen() {
       console.log("[SubscriptionGate] Purchasing RC product:", rcProductId, "from offering:", REVENUECAT_OFFERING);
       const purchasedInfo = await purchaseProduct(rcProductId, REVENUECAT_OFFERING);
       const postPurchaseRcUserId = await getCurrentAppUserId();
+      const rcCustomerId = postPurchaseRcUserId ?? purchasedInfo.originalAppUserId;
       const hasExpectedEntitlement = !!purchasedInfo.entitlements.active[expectedEntitlementId];
 
-      console.log("[SubscriptionGate] purchase customer user id =", postPurchaseRcUserId);
+      console.log("[SubscriptionGate] purchase customer user id =", rcCustomerId);
       console.log("[SubscriptionGate] expected entitlement =", expectedEntitlementId);
       console.log("[SubscriptionGate] active entitlements after purchase =", getActiveEntitlementKeys(purchasedInfo));
       console.log("[SubscriptionGate] purchase returned active entitlements =", getActiveEntitlementKeys(purchasedInfo));
@@ -360,6 +361,7 @@ export default function SubscriptionGateScreen() {
         console.log("[SubscriptionGate] RevenueCat current App User ID mismatch after purchase", {
           authenticatedUserId,
           postPurchaseRcUserId,
+          originalAppUserId: purchasedInfo.originalAppUserId,
         });
         throw new Error("Your purchase was completed but was not attached to this account. Please tap Restore Purchases or contact support.");
       }
