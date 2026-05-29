@@ -332,14 +332,13 @@ export default function SubscriptionGateScreen() {
       }
 
       console.log("[SubscriptionGate] ensuring RevenueCat login before purchase");
-      const loginInfo = await loginUser(authenticatedUserId);
+      await loginUser(authenticatedUserId);
       const currentRcUserId = await getCurrentAppUserId();
       console.log("[SubscriptionGate] RevenueCat current App User ID before purchase =", currentRcUserId);
-      console.log("[SubscriptionGate] RevenueCat originalAppUserId may be alias/original only =", loginInfo.originalAppUserId);
       if (currentRcUserId !== authenticatedUserId) {
-        console.log("[SubscriptionGate] RevenueCat login mismatch before purchase", {
+        console.log("[SubscriptionGate] RevenueCat current App User ID mismatch before purchase", {
           authenticatedUserId,
-          revenueCatUserId: currentRcUserId,
+          currentRcUserId,
         });
         throw new Error("Payments are still connecting to your account. Please wait a moment and try again.");
       }
@@ -347,11 +346,9 @@ export default function SubscriptionGateScreen() {
 
       console.log("[SubscriptionGate] Purchasing RC product:", rcProductId, "from offering:", REVENUECAT_OFFERING);
       const purchasedInfo = await purchaseProduct(rcProductId, REVENUECAT_OFFERING);
-      const rcCustomerId = purchasedInfo.originalAppUserId;
       const postPurchaseRcUserId = await getCurrentAppUserId();
       const hasExpectedEntitlement = !!purchasedInfo.entitlements.active[expectedEntitlementId];
 
-      console.log("[SubscriptionGate] RC purchase successful, customerId:", rcCustomerId);
       console.log("[SubscriptionGate] purchase customer user id =", postPurchaseRcUserId);
       console.log("[SubscriptionGate] expected entitlement =", expectedEntitlementId);
       console.log("[SubscriptionGate] active entitlements after purchase =", getActiveEntitlementKeys(purchasedInfo));
@@ -360,10 +357,9 @@ export default function SubscriptionGateScreen() {
       console.log("[SubscriptionGate] entitlement verified =", hasExpectedEntitlement);
 
       if (postPurchaseRcUserId !== authenticatedUserId) {
-        console.log("[SubscriptionGate] blocking access because purchase attached to wrong RevenueCat user", {
+        console.log("[SubscriptionGate] RevenueCat current App User ID mismatch after purchase", {
           authenticatedUserId,
-          revenueCatUserId: postPurchaseRcUserId,
-          originalAppUserId: rcCustomerId,
+          postPurchaseRcUserId,
         });
         throw new Error("Your purchase was completed but was not attached to this account. Please tap Restore Purchases or contact support.");
       }
@@ -377,7 +373,7 @@ export default function SubscriptionGateScreen() {
         throw new Error("Purchase completed, but your subscription was not activated. Please tap Restore Purchases or contact support.");
       }
 
-      console.log("[SubscriptionGate] Reactivating purchased subscription access", { safeEditionKey, rcCustomerId });
+      console.log("[SubscriptionGate] Reactivating purchased subscription access", { safeEditionKey, rcCustomerId: authenticatedUserId });
       await setPlan(tierForPlan, "revenuecat", authenticatedUserId, safeEditionKey, authenticatedUserId);
       setHasSelectedPlan(true);
       void syncSubscriptionFromSupabase(authenticatedUserId);
