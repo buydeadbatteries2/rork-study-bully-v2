@@ -336,11 +336,10 @@ export default function SubscriptionGateScreen() {
       const currentRcUserId = await getCurrentAppUserId();
       console.log("[SubscriptionGate] RevenueCat current App User ID before purchase =", currentRcUserId);
       if (currentRcUserId !== authenticatedUserId) {
-        console.log("[SubscriptionGate] RevenueCat current App User ID mismatch before purchase", {
+        console.log("[SubscriptionGate] warning: RevenueCat current App User ID mismatch before purchase, continuing purchase", {
           authenticatedUserId,
           currentRcUserId,
         });
-        throw new Error("Payments are still connecting to your account. Please wait a moment and try again.");
       }
       console.log("[SubscriptionGate] RevenueCat login confirmed before subscription purchase");
 
@@ -358,12 +357,11 @@ export default function SubscriptionGateScreen() {
       console.log("[SubscriptionGate] entitlement verified =", hasExpectedEntitlement);
 
       if (postPurchaseRcUserId !== authenticatedUserId) {
-        console.log("[SubscriptionGate] RevenueCat current App User ID mismatch after purchase", {
+        console.log("[SubscriptionGate] warning: RevenueCat current App User ID mismatch after purchase, continuing entitlement check", {
           authenticatedUserId,
           postPurchaseRcUserId,
           originalAppUserId: purchasedInfo.originalAppUserId,
         });
-        throw new Error("Your purchase was completed but was not attached to this account. Please tap Restore Purchases or contact support.");
       }
 
       if (!hasExpectedEntitlement) {

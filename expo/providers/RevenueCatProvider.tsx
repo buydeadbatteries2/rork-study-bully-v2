@@ -922,7 +922,11 @@ export const [RevenueCatProvider, useRevenueCat] = createContextHook(() => {
         console.log("[RevenueCat] loginUser aliases/original may differ; current App User ID is the authority");
 
         if (currentAppUserId !== userId) {
-          throw new Error("Payments are still connecting to your account. Please wait a moment and try again.");
+          console.log("[RevenueCat] warning: current App User ID does not match Supabase user after login", {
+            requestedUserId: userId,
+            currentAppUserId,
+            originalAppUserId: customerInfo.originalAppUserId,
+          });
         }
 
         console.log("[RevenueCat] Login successful, active entitlements:", JSON.stringify(Object.keys(customerInfo.entitlements.active)));
