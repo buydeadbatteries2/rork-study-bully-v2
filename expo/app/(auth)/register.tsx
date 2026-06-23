@@ -162,7 +162,7 @@ export default function RegisterScreen() {
             role: resolvedVersion === "adult" ? "Adult" : "Pupil",
             learning_path: learningPath,
           };
-          console.log("[Register] Saving initial profile:", JSON.stringify(row));
+          console.log("[Register] Saving initial profile");
           const { error: upsertError } = await supabase.from("profiles").upsert(row, { onConflict: "id" });
           if (upsertError) {
             console.log("[Register] Profile upsert error:", upsertError.message);

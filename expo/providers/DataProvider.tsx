@@ -843,7 +843,7 @@ export const [DataProvider, useData] = createContextHook(() => {
         return false;
       }
       const authSession = await getSafeSession();
-      console.log("[DataProvider] saveSubscriptionToSupabase: session active for", authSession?.user.email, "uid:", authSession?.user.id);
+      console.log("[DataProvider] saveSubscriptionToSupabase: session active uid:", authSession?.user.id);
 
       const edition = registeredVersion ? appVersionToEdition(registeredVersion) : null;
       const rcProductId = REVENUECAT_PRODUCT_IDS[tier] ?? null;
@@ -854,7 +854,7 @@ export const [DataProvider, useData] = createContextHook(() => {
       const storedEmail = user?.userId === userId ? user.email : null;
       const resolvedUserName = storedDisplayName ?? sessionDisplayName ?? sessionEmail?.split("@")[0] ?? null;
       const resolvedEmail = storedEmail ?? sessionEmail;
-      console.log("[DataProvider] saveSubscriptionToSupabase START:", { userId, tier, status, edition, rcProductId, resolvedUserName, resolvedEmail, extraFields });
+      console.log("[DataProvider] saveSubscriptionToSupabase START:", { userId, tier, status, edition, rcProductId, extraFields });
 
       const { data: existing, error: fetchErr } = await supabase
         .from("app_subscriptions")
@@ -926,7 +926,7 @@ export const [DataProvider, useData] = createContextHook(() => {
           console.log("[DataProvider] saveSubscriptionToSupabase UPDATE ERROR:", error.message, error.details, error.hint, error.code);
           return false;
         } else {
-          console.log("[DataProvider] saveSubscriptionToSupabase: updated successfully", JSON.stringify(updateData));
+          console.log("[DataProvider] saveSubscriptionToSupabase: updated successfully");
           return true;
         }
       } else {
@@ -946,7 +946,7 @@ export const [DataProvider, useData] = createContextHook(() => {
           console.log("[DataProvider] saveSubscriptionToSupabase INSERT ERROR:", error.message, error.details, error.hint, error.code);
           return false;
         } else {
-          console.log("[DataProvider] saveSubscriptionToSupabase: inserted successfully", JSON.stringify(insertData));
+          console.log("[DataProvider] saveSubscriptionToSupabase: inserted successfully");
           return true;
         }
       }
@@ -969,7 +969,7 @@ export const [DataProvider, useData] = createContextHook(() => {
         return false;
       }
       const authSession = await getSafeSession();
-      console.log("[DataProvider] saveTransactionToSupabase: session active for", authSession?.user.email, "uid:", authSession?.user.id);
+      console.log("[DataProvider] saveTransactionToSupabase: session active uid:", authSession?.user.id);
 
       const provider = Platform.OS === "ios" ? "apple" : Platform.OS === "android" ? "google" : "apple";
       const sessionEmail = authSession?.user.email ?? null;
@@ -979,7 +979,7 @@ export const [DataProvider, useData] = createContextHook(() => {
       const storedEmail = user?.userId === userId ? user.email : null;
       const resolvedUserName = storedDisplayName ?? sessionDisplayName ?? sessionEmail?.split("@")[0] ?? null;
       const resolvedEmail = storedEmail ?? sessionEmail;
-      console.log("[DataProvider] saveTransactionToSupabase START:", { userId, amountUsd, description, rcTransactionId, provider, resolvedUserName, resolvedEmail });
+      console.log("[DataProvider] saveTransactionToSupabase START:", { userId, amountUsd, description, rcTransactionId, provider });
       const now = new Date().toISOString();
       const { data: insertData, error } = await supabase
         .from("app_transactions")
@@ -1000,7 +1000,7 @@ export const [DataProvider, useData] = createContextHook(() => {
         console.log("[DataProvider] saveTransactionToSupabase ERROR:", error.message, error.details, error.hint, error.code);
         return false;
       } else {
-        console.log("[DataProvider] saveTransactionToSupabase: success", JSON.stringify(insertData));
+        console.log("[DataProvider] saveTransactionToSupabase: success");
         return true;
       }
     } catch (e) {
@@ -1023,7 +1023,7 @@ export const [DataProvider, useData] = createContextHook(() => {
       }
 
       const activeSession = await getSafeSession();
-      console.log("[DataProvider] runSupabaseSync: session active for", activeSession?.user.email);
+      console.log("[DataProvider] runSupabaseSync: session active");
 
       const { data: existingSub, error: subErr } = await supabase
         .from("app_subscriptions")

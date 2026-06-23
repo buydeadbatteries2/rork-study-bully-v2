@@ -101,7 +101,7 @@ export default function ParentVerifyScreen() {
     }
     setIsVerifying(true);
     try {
-      console.log("[ParentVerify] Verifying OTP code for:", user.parentEmail);
+      console.log("[ParentVerify] Verifying OTP code");
       await verifyParentOtp(user.parentEmail, code.trim());
       console.log("[ParentVerify] Email verified successfully");
       Alert.alert("Verified!", "Your parent's email has been verified. Welcome to the app!", [
@@ -140,7 +140,7 @@ export default function ParentVerifyScreen() {
     resendRequestStartedAtRef.current = now;
     setIsSending(true);
     try {
-      console.log("[ParentVerify] Resending verification code. One request will be sent for:", user.parentEmail);
+      console.log("[ParentVerify] Resending verification code. One request will be sent.");
       await sendParentVerificationOtp(user.parentEmail);
       const cooldownUntil = Date.now() + RESEND_COOLDOWN_MS;
       const nextCooldownSeconds = Math.ceil(RESEND_COOLDOWN_MS / 1000);

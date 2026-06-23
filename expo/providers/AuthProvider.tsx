@@ -392,7 +392,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
     const initAuth = async () => {
       try {
         const currentSession = await getSafeSession();
-        console.log("[AuthProvider] initial session:", currentSession?.user?.email ?? "none");
+        console.log("[AuthProvider] initial session:", currentSession ? "present" : "none");
 
         if (!isMounted) return;
 
@@ -430,7 +430,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
 
     const { data: { subscription: authSub } } = supabase.auth.onAuthStateChange(
       (event: AuthChangeEvent, newSession: Session | null) => {
-        console.log("[AuthProvider] auth state change:", event, newSession?.user?.email);
+        console.log("[AuthProvider] auth state change:", event, newSession ? "has session" : "no session");
         if (!isMounted) return;
 
         setSession(newSession);
@@ -569,7 +569,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
 
   const signInWithEmailPassword = useCallback(
     async ({ email, password, version }: { email: string; password: string; version: AppVersionType }): Promise<void> => {
-      console.log("[AuthProvider] signInWithEmailPassword", { email, version });
+      console.log("[AuthProvider] signInWithEmailPassword", { version });
       if (!email || !password) {
         throw new Error("Email and password are required.");
       }
@@ -725,7 +725,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
 
   const signUpWithEmailPassword = useCallback(
     async ({ email, password, version }: { email: string; password: string; version: AppVersionType }): Promise<Session | null> => {
-      console.log("[AuthProvider] signUpWithEmailPassword", { email, version });
+      console.log("[AuthProvider] signUpWithEmailPassword", { version });
       if (!email || !password) {
         throw new Error("Email and password are required.");
       }
@@ -797,7 +797,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
   );
 
   const sendMagicLink = useCallback(async ({ email }: { email: string }) => {
-    console.log("[AuthProvider] sendMagicLink", { email });
+    console.log("[AuthProvider] sendMagicLink requested");
     if (!email) throw new Error("Email is required.");
 
     const { error } = await supabase.auth.signInWithOtp({
@@ -1029,7 +1029,7 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
       };
       console.log("[AuthProvider] upsertProfileToSupabase: upserting profile for", profile.userId);
       console.log("[AuthProvider] upsertProfileToSupabase: edition =", profile.registeredVersion);
-      console.log("[AuthProvider] upsertProfileToSupabase: row data =", JSON.stringify(rowSummary));
+
       const { error } = await supabase
         .from("profiles")
         .upsert(row, { onConflict: "id" });
