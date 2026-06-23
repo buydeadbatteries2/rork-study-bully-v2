@@ -8,7 +8,7 @@ const brandEmerald = "#10B981";
 
 export type EditionType = "school" | "college" | "careers" | "adult";
 export type RevenueCatPlanType = "starter" | "pro" | "pro_annual";
-export type RevenueCatAdEdition = "school" | "college" | "careers";
+export type RevenueCatAdEdition = "school" | "college" | "careers" | "adult";
 
 type RevenueCatStoreProductConfig = {
   test: string;
@@ -215,18 +215,21 @@ export const REVENUECAT_AD_PRODUCT_IDS: Record<RevenueCatAdEdition, string> = {
   school: REVENUECAT_SCHOOL_AD_PRODUCT_ID,
   college: REVENUECAT_COLLEGE_AD_PRODUCT_ID,
   careers: REVENUECAT_CAREERS_AD_PRODUCT_ID,
+  adult: REVENUECAT_COLLEGE_AD_PRODUCT_ID,
 };
 
 export const REVENUECAT_AD_PACKAGE_IDS: Record<RevenueCatAdEdition, string> = {
   school: REVENUECAT_SCHOOL_AD_PACKAGE_ID,
   college: REVENUECAT_COLLEGE_AD_PACKAGE_ID,
   careers: REVENUECAT_CAREERS_AD_PACKAGE_ID,
+  adult: REVENUECAT_COLLEGE_AD_PACKAGE_ID,
 };
 
 export const REVENUECAT_AD_PRODUCT_LABELS: Record<RevenueCatAdEdition, string> = {
   school: "School Age",
   college: "College Years",
   careers: "Careers",
+  adult: "Adult",
 };
 
 export default {

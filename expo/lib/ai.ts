@@ -750,8 +750,7 @@ export async function moderateText(text: string): Promise<ModerationResult> {
   try {
     const raw = await generateText({
       messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: `Achievement message to review:\n"${trimmed}"` },
+        { role: "user", content: `${systemPrompt}\n\nAchievement message to review:\n"${trimmed}"` },
       ],
     });
     console.log("[ai] moderateText raw:", raw?.substring(0, 300));

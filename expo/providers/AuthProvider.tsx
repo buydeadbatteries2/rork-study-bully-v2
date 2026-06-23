@@ -267,10 +267,9 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
         return { status: "active", subscriptionId: row.id, prePausePlan: row.pre_pause_plan, prePauseTier: row.pre_pause_tier };
       }
 
-      let status = row.status === "active" || row.status === "trial" || row.status === "trialing" || row.status === "cancelled" || row.status === "canceled" || row.status === "expired" || row.status === "inactive"
-        ? row.status
-        : row.status === "paused"
-          ? "inactive"
+      let status: "active" | "trial" | "trialing" | "cancelled" | "canceled" | "expired" | "inactive" =
+        row.status === "active" || row.status === "trial" || row.status === "trialing" || row.status === "cancelled" || row.status === "canceled" || row.status === "expired" || row.status === "inactive"
+          ? row.status
           : "inactive";
 
       if (status === "cancelled" || status === "canceled") {

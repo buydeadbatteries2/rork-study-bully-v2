@@ -5,6 +5,7 @@ import { Stack } from "expo-router";
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
   Image,
   Modal,
   ScrollView,
@@ -498,23 +499,10 @@ export default function ProfileScreen() {
     }) ?? null;
 
     if (matchedPackage) {
-      console.log(
-        "[Profile] Matched ad package",
-        registeredVersion,
-        "package:",
-        matchedPackage.identifier,
-        "product:",
-        matchedPackage.product.identifier,
-      );
       return matchedPackage;
     }
 
     if (adOfferingPackages.length === 1) {
-      console.log(
-        "[Profile] Falling back to the only package in the ad offering:",
-        adOfferingPackages[0]?.identifier,
-        adOfferingPackages[0]?.product.identifier,
-      );
       return adOfferingPackages[0] ?? null;
     }
 
@@ -527,11 +515,9 @@ export default function ProfileScreen() {
     const effectiveGrade = user?.gradeLevelOverride ?? user?.gradeLevel;
     
     if (!user?.displayName || !effectiveGrade || !user?.avatarUrl) {
-      console.log("[ProfileComplete] Missing basic fields - displayName:", !!user?.displayName, "gradeLevel:", effectiveGrade, "avatarUrl:", !!user?.avatarUrl);
       return false;
     }
-    
-    console.log("[ProfileComplete] School profile is complete");
+
     return true;
   }, [user?.registeredVersion, user?.displayName, user?.gradeLevel, user?.gradeLevelOverride, user?.avatarUrl, user?.parentName, user?.parentEmail, user?.parentEmailVerified, user?.parentalConsent]);
 
@@ -543,7 +529,6 @@ export default function ProfileScreen() {
   const hasFreeAdReward = useMemo(() => {
     if (!user?.userId || !user?.registeredVersion) return false;
     const available = getFreeAdsAvailable(user.userId, user.registeredVersion as "school" | "college" | "careers");
-    console.log("[Profile] hasFreeAdReward:", available, "for edition:", user.registeredVersion);
     return available > 0;
   }, [user?.userId, user?.registeredVersion, getFreeAdsAvailable]);
 
@@ -1173,7 +1158,7 @@ export default function ProfileScreen() {
               <View style={[styles.dobDisplayRow, { backgroundColor: theme.surface2, borderColor: theme.border }]}>
                 <Calendar color={theme.tint} size={16} />
                 <Text style={[styles.dobDisplayText, { color: theme.text }]}>
-                  {formatDateForDisplay(user.dateOfBirth)}
+                  {formatDateForDisplay(user?.dateOfBirth ?? "")}
                 </Text>
               </View>
               <Text style={[styles.fieldHint, { color: theme.muted }]}>Date of birth is set during registration and cannot be changed.</Text>
@@ -1948,6 +1933,7 @@ export default function ProfileScreen() {
         <View style={{ height: 100 }} />
       </ScrollView>
 
+      {showDeleteAccountModal && (
       <Modal
         visible={showDeleteAccountModal}
         animationType="fade"
@@ -1996,7 +1982,9 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+      )}
 
+      {showAdModal && (
       <Modal
         visible={showAdModal}
         animationType="slide"
@@ -2289,7 +2277,9 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+      )}
 
+      {showPlansModal && !hasFreeAccess && (
       <Modal
         visible={showPlansModal && !hasFreeAccess}
         animationType="slide"
@@ -2736,7 +2726,9 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+      )}
 
+      {showThemeModal && (
       <Modal
         visible={showThemeModal}
         animationType="slide"
@@ -2894,7 +2886,9 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+      )}
 
+      {showTosModal && (
       <Modal
         visible={showTosModal}
         animationType="slide"
@@ -3041,7 +3035,9 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+      )}
 
+      {showPrivacyModal && (
       <Modal
         visible={showPrivacyModal}
         animationType="slide"
@@ -3158,7 +3154,9 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+      )}
 
+      {showPasswordModal && (
       <Modal
         visible={showPasswordModal}
         animationType="slide"
@@ -3259,7 +3257,9 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+      )}
 
+      {showSoundsModal && (
       <Modal
         visible={showSoundsModal}
         animationType="slide"
@@ -3437,7 +3437,9 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+      )}
 
+      {showTransactionsModal && (
       <Modal
         visible={showTransactionsModal}
         animationType="slide"
@@ -3457,12 +3459,18 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView
+            <FlatList
               style={styles.modalScroll}
               contentContainerStyle={styles.modalScrollContent}
               showsVerticalScrollIndicator={false}
-            >
-              {transactions.map((t, idx) => {
+              data={transactions}
+              keyExtractor={(t) => t.id}
+              initialNumToRender={12}
+              maxToRenderPerBatch={12}
+              windowSize={7}
+              removeClippedSubviews
+              ListFooterComponent={<View style={{ height: 40 }} />}
+              renderItem={({ item: t, index: idx }) => {
                 const isAdTxn = t.description.startsWith("Ad Space - ");
                 const adDate = isAdTxn ? t.description.replace("Ad Space - ", "") : null;
                 const matchedAd = isAdTxn && adDate ? bannerAds.find((ad) => ad.scheduledDate === adDate && ad.userId === user?.userId) : null;
@@ -3477,7 +3485,7 @@ export default function ProfileScreen() {
                   : null;
 
                 return (
-                  <View key={t.id} style={[styles.txnRow, { borderBottomColor: theme.border, flexDirection: "column" as const, alignItems: "stretch" as const }, idx === transactions.length - 1 && { borderBottomWidth: 0 }]} testID={`txnModal_${t.id}`}>
+                  <View style={[styles.txnRow, { borderBottomColor: theme.border, flexDirection: "column" as const, alignItems: "stretch" as const }, idx === transactions.length - 1 && { borderBottomWidth: 0 }]} testID={`txnModal_${t.id}`}>
                     <View style={{ flexDirection: "row" as const, justifyContent: "space-between" as const, alignItems: "center" as const }}>
                       <View style={styles.txnInfo}>
                         <Text style={[styles.txnDesc, { color: theme.text }]}>{t.description}</Text>
@@ -3508,12 +3516,12 @@ export default function ProfileScreen() {
                     )}
                   </View>
                 );
-              })}
-              <View style={{ height: 40 }} />
-            </ScrollView>
+              }}
+            />
           </View>
         </View>
       </Modal>
+      )}
     </View>
   );
 }

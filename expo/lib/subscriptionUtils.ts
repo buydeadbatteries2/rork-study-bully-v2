@@ -75,12 +75,7 @@ export function isSubscriptionLocked(subscription: Subscription): boolean {
   return status === "expired" || status === "inactive" || status === "trialing";
 }
 
-export function getProductIdForPlan(version: AppVersion, plan: SubscriptionTier): string | undefined {
-  if (version === "school") {
-    return plan === "pro" ? REVENUECAT_PRODUCT_IDS.school_pro : REVENUECAT_PRODUCT_IDS.school_starter;
-  }
-  if (version === "careers") {
-    return plan === "pro" ? REVENUECAT_PRODUCT_IDS.careers_pro : REVENUECAT_PRODUCT_IDS.careers_starter;
-  }
-  return plan === "pro" ? REVENUECAT_PRODUCT_IDS.college_pro : REVENUECAT_PRODUCT_IDS.college_starter;
+export function getProductIdForPlan(_version: AppVersion, plan: SubscriptionTier): string | undefined {
+  // Single product set across all editions in the current subscription model.
+  return plan === "pro" ? REVENUECAT_PRODUCT_IDS.pro : REVENUECAT_PRODUCT_IDS.starter;
 }

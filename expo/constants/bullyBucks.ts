@@ -11,7 +11,7 @@ export const BULLY_BUCKS_PRICES = {
   character_unlock: 15,
 } as const;
 
-export type BullyBucksAdEdition = "school" | "college" | "careers" | null | undefined;
+export type BullyBucksAdEdition = "school" | "college" | "careers" | "adult" | null | undefined;
 
 export function getAdBullyBucksPricePerDay(edition: BullyBucksAdEdition): number {
   return edition === "school" ? BULLY_BUCKS_PRICES.ad_per_day_school : BULLY_BUCKS_PRICES.ad_per_day_college_careers;

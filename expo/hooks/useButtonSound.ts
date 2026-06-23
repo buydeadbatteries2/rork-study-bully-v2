@@ -122,7 +122,7 @@ async function playNativeSfx(effect: SoundEffect): Promise<void> {
       }
     }
 
-    sound = await preloadNativeSound(effect);
+    sound = (await preloadNativeSound(effect)) ?? undefined;
     if (sound) {
       await sound.setStatusAsync({ volume: BUTTON_SOUND_VOLUME, shouldPlay: true });
     }
