@@ -16,7 +16,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { PurchasesPackage } from "react-native-purchases";
-import { AlertTriangle, BarChart3, Bell, Calendar, Camera, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Clock, CreditCard, Crown, FileText, Gift, ImagePlus, Key, Link2, Lock, LogOut, Mail, Megaphone, MessageCircle, Moon, Navigation, Palette, RotateCcw, Save, Settings, Shield, Smartphone, Sparkles, Sun, Target, Trash2, User, Volume2, VolumeX, X, XCircle, Zap } from "lucide-react-native";
+import { AlertTriangle, BarChart3, Bell, Calendar, Camera, Check, ChevronLeft, ChevronRight, Clock, CreditCard, Crown, FileText, Gift, ImagePlus, Key, Link2, Lock, LogOut, Mail, Megaphone, MessageCircle, Moon, Navigation, Palette, RotateCcw, Save, Settings, Shield, Smartphone, Sparkles, Sun, Target, Trash2, User, Volume2, VolumeX, X, XCircle, Zap } from "lucide-react-native";
 
 import { useAuth, GradeLevel, CollegeClassification, DegreeType, CareerLevel, WorkArrangement, UserProfile } from "@/providers/AuthProvider";
 import { USAGE_LIMITS } from "@/lib/usageTracking";
@@ -28,6 +28,7 @@ import type { BuyBullyBucksCardHandle } from "@/components/BuyBullyBucksCard";
 import { ProfileHeaderSection } from "@/components/profile/ProfileHeaderSection";
 import { BullyBucksSection } from "@/components/profile/BullyBucksSection";
 import { AccountActionsSection } from "@/components/profile/AccountActionsSection";
+import { CollapsibleCard } from "@/components/profile/CollapsibleCard";
 import { getAdBullyBucksPricePerDay } from "@/constants/bullyBucks";
 import { useTheme } from "@/providers/ThemeProvider";
 import { useButtonSound } from "@/hooks/useButtonSound";
@@ -403,10 +404,6 @@ export default function ProfileScreen() {
   const [isProcessingSubAction, setIsProcessingSubAction] = useState<boolean>(false);
   const [isSavingProfile, setIsSavingProfile] = useState<boolean>(false);
   const [hasProfileChanges, setHasProfileChanges] = useState<boolean>(false);
-  const [isProfileDetailsCollapsed, setIsProfileDetailsCollapsed] = useState<boolean>(true);
-  const [isSubscriptionCollapsed, setIsSubscriptionCollapsed] = useState<boolean>(true);
-  const [isTransactionsCollapsed, setIsTransactionsCollapsed] = useState<boolean>(true);
-  const [isSettingsCollapsed, setIsSettingsCollapsed] = useState<boolean>(true);
   const [customColors, setCustomColors] = useState({
     background: "#0F172A",
     surface: "#1E293B",
@@ -1124,30 +1121,17 @@ export default function ProfileScreen() {
           onPickProfileImage={handlePickProfileImage}
         />
 
-        <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <TouchableOpacity
-            testID="profileDetailsToggle"
-            style={styles.cardHeaderToggle}
-            onPress={() => {
-              playToggle();
-              setIsProfileDetailsCollapsed((prev) => !prev);
-            }}
-            activeOpacity={0.8}
-          >
-            <View style={styles.cardHeaderMain}>
-              <View style={[styles.cardIconBg, { backgroundColor: theme.tint + "15" }]}>
-                <User color={theme.tint} size={18} />
-              </View>
-              <Text style={[styles.cardTitle, { color: theme.text }]}>Profile Details</Text>
-            </View>
-            {isProfileDetailsCollapsed ? (
-              <ChevronDown color={theme.muted} size={20} />
-            ) : (
-              <ChevronUp color={theme.muted} size={20} />
-            )}
-          </TouchableOpacity>
-
-          {!isProfileDetailsCollapsed && (
+        <CollapsibleCard
+          theme={theme}
+          styles={styles}
+          testID="profileDetailsCard"
+          toggleTestID="profileDetailsToggle"
+          title="Profile Details"
+          iconBgColor={theme.tint + "15"}
+          icon={<User color={theme.tint} size={18} />}
+          onToggleSound={playToggle}
+        >
+          {() => (
             <>
               <View style={styles.fieldGroup}>
             <Text style={[styles.label, { color: theme.muted }]}>Display Name</Text>
@@ -1519,34 +1503,20 @@ export default function ProfileScreen() {
           )}
             </>
           )}
-        </View>
+        </CollapsibleCard>
 
         <BullyBucksSection ref={buyBullyBucksCardRef} />
 
-        <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <TouchableOpacity
-            testID="subscriptionToggle"
-            style={styles.cardHeaderToggle}
-            onPress={() => {
-              playToggle();
-              setIsSubscriptionCollapsed((prev) => !prev);
-            }}
-            activeOpacity={0.8}
-          >
-            <View style={styles.cardHeaderMain}>
-              <View style={[styles.cardIconBg, { backgroundColor: theme.accent + "15" }]}>
-                <Crown color={theme.accent} size={18} />
-              </View>
-              <Text style={[styles.cardTitle, { color: theme.text }]}>Subscription</Text>
-            </View>
-            {isSubscriptionCollapsed ? (
-              <ChevronDown color={theme.muted} size={20} />
-            ) : (
-              <ChevronUp color={theme.muted} size={20} />
-            )}
-          </TouchableOpacity>
-
-          {!isSubscriptionCollapsed && (
+        <CollapsibleCard
+          theme={theme}
+          styles={styles}
+          toggleTestID="subscriptionToggle"
+          title="Subscription"
+          iconBgColor={theme.accent + "15"}
+          icon={<Crown color={theme.accent} size={18} />}
+          onToggleSound={playToggle}
+        >
+          {() => (
             <>
           <View style={[styles.planBadge, { 
             backgroundColor: subscription.tier === "pro" ? theme.accent + "15" : theme.surface2,
@@ -1690,81 +1660,58 @@ export default function ProfileScreen() {
           </TouchableOpacity>
             </>
           )}
-        </View>
+        </CollapsibleCard>
 
-        <View
-          style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}
+        <CollapsibleCard
+          theme={theme}
+          styles={styles}
           testID="transactionsCard"
+          toggleTestID="transactionsToggle"
+          title="Transactions"
+          iconBgColor={theme.success + "15"}
+          icon={<CreditCard color={theme.success} size={18} />}
+          onToggleSound={playToggle}
         >
-          <TouchableOpacity
-            testID="transactionsToggle"
-            style={styles.cardHeaderToggle}
-            onPress={() => {
-              playToggle();
-              setIsTransactionsCollapsed((prev) => !prev);
-            }}
-            activeOpacity={0.8}
-          >
-            <View style={styles.cardHeaderMain}>
-              <View style={[styles.cardIconBg, { backgroundColor: theme.success + "15" }]}>
-                <CreditCard color={theme.success} size={18} />
-              </View>
-              <Text style={[styles.cardTitle, { color: theme.text }]}>Transactions</Text>
-            </View>
-            <View style={styles.txnSeeAllRow}>
-              {!isTransactionsCollapsed && transactions.length > 3 && (
-                <>
-                  <Text style={[styles.txnSeeAllText, { color: theme.tint }]}>See All</Text>
-                  <ChevronRight color={theme.tint} size={14} />
-                </>
-              )}
-              {isTransactionsCollapsed ? (
-                <ChevronDown color={theme.muted} size={20} />
-              ) : (
-                <ChevronUp color={theme.muted} size={20} />
-              )}
-            </View>
-          </TouchableOpacity>
-
-          {!isTransactionsCollapsed && (transactions.length === 0 ? (
-            <Text style={[styles.emptyText, { color: theme.muted }]}>No transactions yet</Text>
-          ) : (
-            transactions.slice(0, 3).map((t, idx) => (
-              <View key={t.id} style={[styles.txnRow, { borderBottomColor: theme.border }, idx === Math.min(2, transactions.length - 1) && { borderBottomWidth: 0 }]} testID={`txn_${t.id}`}>
-                <View style={styles.txnInfo}>
-                  <Text style={[styles.txnDesc, { color: theme.text }]}>{t.description}</Text>
-                  <Text style={[styles.txnDate, { color: theme.muted }]}>{new Date(t.createdAt).toLocaleDateString()}</Text>
-                </View>
-                <Text style={[styles.txnAmount, { color: typeof t.bullyBucks === "number" && t.bullyBucks < 0 ? theme.danger ?? "#EF4444" : theme.success }]}>{typeof t.bullyBucks === "number" ? `${t.bullyBucks > 0 ? "+" : ""}${t.bullyBucks} BB` : `${t.amountUsd.toFixed(2)}`}</Text>
-              </View>
-            ))
-          ))}
-        </View>
-
-        <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <TouchableOpacity
-            testID="settingsToggle"
-            style={styles.cardHeaderToggle}
-            onPress={() => {
-              playToggle();
-              setIsSettingsCollapsed((prev) => !prev);
-            }}
-            activeOpacity={0.8}
-          >
-            <View style={styles.cardHeaderMain}>
-              <View style={[styles.cardIconBg, { backgroundColor: theme.tint + "15" }]}>
-                <Settings color={theme.tint} size={18} />
-              </View>
-              <Text style={[styles.cardTitle, { color: theme.text }]}>Settings</Text>
-            </View>
-            {isSettingsCollapsed ? (
-              <ChevronDown color={theme.muted} size={20} />
+          {() => (
+            transactions.length === 0 ? (
+              <Text style={[styles.emptyText, { color: theme.muted }]}>No transactions yet</Text>
             ) : (
-              <ChevronUp color={theme.muted} size={20} />
-            )}
-          </TouchableOpacity>
+              <>
+                {transactions.slice(0, 3).map((t, idx) => (
+                  <View key={t.id} style={[styles.txnRow, { borderBottomColor: theme.border }, idx === Math.min(2, transactions.length - 1) && { borderBottomWidth: 0 }]} testID={`txn_${t.id}`}>
+                    <View style={styles.txnInfo}>
+                      <Text style={[styles.txnDesc, { color: theme.text }]}>{t.description}</Text>
+                      <Text style={[styles.txnDate, { color: theme.muted }]}>{new Date(t.createdAt).toLocaleDateString()}</Text>
+                    </View>
+                    <Text style={[styles.txnAmount, { color: typeof t.bullyBucks === "number" && t.bullyBucks < 0 ? theme.danger ?? "#EF4444" : theme.success }]}>{typeof t.bullyBucks === "number" ? `${t.bullyBucks > 0 ? "+" : ""}${t.bullyBucks} BB` : `${t.amountUsd.toFixed(2)}`}</Text>
+                  </View>
+                ))}
+                {transactions.length > 3 && (
+                  <TouchableOpacity
+                    testID="transactionsSeeAll"
+                    style={styles.txnSeeAllBtn}
+                    onPress={() => { playTap(); setShowTransactionsModal(true); }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.txnSeeAllText, { color: theme.tint }]}>See All Transactions</Text>
+                    <ChevronRight color={theme.tint} size={16} />
+                  </TouchableOpacity>
+                )}
+              </>
+            )
+          )}
+        </CollapsibleCard>
 
-          {!isSettingsCollapsed && (
+        <CollapsibleCard
+          theme={theme}
+          styles={styles}
+          toggleTestID="settingsToggle"
+          title="Settings"
+          iconBgColor={theme.tint + "15"}
+          icon={<Settings color={theme.tint} size={18} />}
+          onToggleSound={playToggle}
+        >
+          {() => (
             <>
           <TouchableOpacity
             style={[styles.settingRow, { borderBottomColor: theme.border }]}
@@ -1864,7 +1811,7 @@ export default function ProfileScreen() {
           </TouchableOpacity>
             </>
           )}
-        </View>
+        </CollapsibleCard>
 
         <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <View style={styles.cardHeader}>
@@ -3926,6 +3873,14 @@ const styles = StyleSheet.create({
   txnSeeAllText: {
     fontSize: 13,
     fontWeight: "600" as const,
+  },
+  txnSeeAllBtn: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: 4,
+    paddingVertical: 12,
+    marginTop: 4,
   },
   settingRow: {
     flexDirection: "row",
