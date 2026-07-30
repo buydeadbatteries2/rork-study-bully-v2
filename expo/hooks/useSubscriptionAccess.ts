@@ -85,11 +85,29 @@ export function deriveSubscriptionAccess(
   // Determine the primary active entitlement (pro_annual > pro > starter)
   const primaryEntitlement = proAnnualEntitlement ?? proEntitlement ?? starterEntitlement ?? null;
 
-  const activeTier: SubscriptionTier = isProActive
-    ? "pro"
-    : isStarterActive
-      ? "starter"
-      : (subscription.tier ?? "starter");
+  // Determine activeTier:
+  // - RC Pro active => "pro"
+  // - RC Starter active => "starter"
+  // - Admin free_access that unlocks Pro => preserve its intended tier
+  // - RC loaded with no active entitlement and no admin free access => "starter" (hasAccess will be false)
+  // - RC not loaded or unavailable => use cached Supabase tier (don't prematurely revoke)
+  let activeTier: SubscriptionTier;
+  if (isProActive) {
+    activeTier = "pro";
+  } else if (isStarterActive) {
+    activeTier = "starter";
+  } else if (hasFreeAccess) {
+    // Admin free_access legitimately unlocks access — preserve the intended tier
+    activeTier = subscription.tier ?? "pro";
+  } else if (isCustomerInfoLoaded) {
+    // RC has been fetched and confirms no active entitlement, and no admin
+    // free access — don't keep returning a stale Supabase Pro tier.
+    activeTier = "starter";
+  } else {
+    // RC not loaded or temporarily unavailable — use valid cached Supabase
+    // state without prematurely revoking access.
+    activeTier = subscription.tier ?? "starter";
+  }
 
   const entitlementId = primaryEntitlement?.productIdentifier
     ? (proAnnualEntitlement ? REVENUECAT_ENTITLEMENTS.pro_annual : proEntitlement ? REVENUECAT_ENTITLEMENTS.pro : starterEntitlement ? REVENUECAT_ENTITLEMENTS.starter : null)

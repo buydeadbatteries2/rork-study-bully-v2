@@ -13,6 +13,8 @@ type Bindings = {
   SUPABASE_SERVICE_ROLE_KEY?: string;
   REVENUECAT_WEBHOOK_AUTHORIZATION?: string;
   REVENUECAT_SECRET_API_KEY?: string;
+  RECONCILIATION_ADMIN_SECRET?: string;
+  ENABLE_BULK_RECONCILIATION?: string;
   [key: string]: string | undefined;
 };
 

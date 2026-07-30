@@ -3,6 +3,10 @@ import { createTRPCRouter, publicProcedure } from "../create-context";
 import { createClient } from "@supabase/supabase-js";
 import { normalizeUrlEnvValue, sanitizeEnvValue } from "../../../lib/env";
 
+/** Rate limit for bulk reconciliation: one operation per 60 seconds globally. */
+const BULK_RECONCILE_RATE_LIMIT_MS = 60_000;
+let lastBulkReconcileAt = 0;
+
 /**
  * Server-side RevenueCat reconciliation endpoint.
  *
@@ -240,7 +244,13 @@ export const reconciliationRouter = createTRPCRouter({
 
   /**
    * Bulk reconciliation for users marked expired/inactive in Supabase.
-   * Requires a dry-run flag and an admin secret.
+   *
+   * Security (layered — ALL must pass):
+   * 1. The caller must be an authenticated Supabase user (valid JWT)
+   * 2. ENABLE_BULK_RECONCILIATION env flag must be exactly "true"
+   * 3. RECONCILIATION_ADMIN_SECRET must be configured and match the
+   *    request's adminSecret field exactly
+   * 4. Rate limited: at most one bulk operation per 60 seconds globally
    *
    * This is a one-time admin tool for repairing affected users.
    * It finds users currently marked expired or inactive in Supabase
@@ -255,18 +265,56 @@ export const reconciliationRouter = createTRPCRouter({
       }),
     )
     .mutation(async ({ input, ctx }) => {
-      const adminSecretEnv = sanitizeEnvValue(ctx.env.RECONCILIATION_ADMIN_SECRET);
-      if (!adminSecretEnv || input.adminSecret !== adminSecretEnv) {
-        return { success: false, error: "Unauthorized" };
+      // Gate 1: Env flag must be exactly "true" — unavailable by default
+      const enableFlag = sanitizeEnvValue(ctx.env.ENABLE_BULK_RECONCILIATION);
+      if (enableFlag !== "true") {
+        return { success: false, error: "Bulk reconciliation is not available" };
+      }
+
+      // Gate 2: Authenticated Supabase user required
+      const token = ctx.token;
+      if (!token) {
+        return { success: false, error: "Authentication required" };
       }
 
       const supabaseUrl = normalizeUrlEnvValue(ctx.env.EXPO_PUBLIC_SUPABASE_URL);
       const serviceRoleKey = getServiceRoleKey(ctx.env);
       const rcSecretKey = getRcSecretKey(ctx.env);
+      const anonKey = sanitizeEnvValue(ctx.env.EXPO_PUBLIC_SUPABASE_ANON_KEY);
 
-      if (!supabaseUrl || !serviceRoleKey || !rcSecretKey) {
+      if (!supabaseUrl || !serviceRoleKey || !rcSecretKey || !anonKey) {
         return { success: false, error: "Server configuration error" };
       }
+
+      // Verify the JWT and get the caller's identity
+      const authClient = createClient(supabaseUrl, anonKey, {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+      });
+      const { data: { user: caller }, error: authError } = await authClient.auth.getUser();
+
+      if (authError || !caller) {
+        return { success: false, error: "Authentication required" };
+      }
+
+      // Gate 3: Admin secret must be configured and match exactly
+      const adminSecretEnv = sanitizeEnvValue(ctx.env.RECONCILIATION_ADMIN_SECRET);
+      if (!adminSecretEnv || input.adminSecret !== adminSecretEnv) {
+        // Do not reveal whether the secret is configured
+        return { success: false, error: "Admin authorization required" };
+      }
+
+      // Gate 4: Rate limiting — at most one bulk operation per 60 seconds
+      const now = Date.now();
+      if (now - lastBulkReconcileAt < BULK_RECONCILE_RATE_LIMIT_MS) {
+        const waitSec = Math.ceil((BULK_RECONCILE_RATE_LIMIT_MS - (now - lastBulkReconcileAt)) / 1000);
+        return { success: false, error: `Rate limited — try again in ${waitSec}s` };
+      }
+      lastBulkReconcileAt = now;
+
+      console.log("[Reconciliation] Bulk reconcile initiated by authenticated admin", {
+        callerId: caller.id,
+        dryRun: input.dryRun,
+      });
 
       const serviceClient = createClient(supabaseUrl, serviceRoleKey, {
         auth: { autoRefreshToken: false, persistSession: false },

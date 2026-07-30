@@ -70,7 +70,11 @@ CREATE TABLE IF NOT EXISTS revenuecat_events (
   expiration_date TIMESTAMPTZ,
   store TEXT,
   processed_at TIMESTAMPTZ DEFAULT now(),
-  raw_payload JSONB
+  raw_payload JSONB,
+  -- Tracks whether the event was successfully processed, allowing
+  -- failed events to be safely retried without violating idempotency.
+  -- The unique constraint on event_id guarantees only one reservation succeeds.
+  processing_status TEXT DEFAULT 'processing' CHECK (processing_status IN ('processing', 'completed', 'failed'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_revenuecat_events_event_id
@@ -81,6 +85,18 @@ CREATE INDEX IF NOT EXISTS idx_revenuecat_events_app_user_id
 -- RLS: only service role can access webhook events (not client-facing)
 ALTER TABLE revenuecat_events ENABLE ROW LEVEL SECURITY;
 -- No policies = no client access (service role bypasses RLS)
+
+-- ============================================================
+-- raw_payload retention: purge payloads older than 30 days.
+-- This nulls out raw_payload on old rows while retaining the event
+-- metadata columns for idempotency and audit purposes.
+-- Run via pg_cron: SELECT cron.schedule('purge-rc-payloads', '0 3 * * *', $$UPDATE revenuecat_events SET raw_payload = NULL WHERE processed_at < now() - interval '30 days' AND raw_payload IS NOT NULL$$);
+-- Or hard-delete: SELECT cron.schedule('delete-rc-events', '0 3 * * *', $$DELETE FROM revenuecat_events WHERE processed_at < now() - interval '90 days'$$);
+-- ============================================================
+CREATE INDEX IF NOT EXISTS idx_revenuecat_events_processed_at
+  ON revenuecat_events(processed_at);
+CREATE INDEX IF NOT EXISTS idx_revenuecat_events_processing_status
+  ON revenuecat_events(processing_status);
 
 -- ============================================================
 -- Update updated_at trigger (if trigger doesn't exist yet)
