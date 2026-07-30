@@ -23,6 +23,7 @@ import { getSafeSession, isInvalidRefreshTokenError, handleRefreshTokenRecovery,
 import { REVENUECAT_PRODUCT_IDS, REVENUECAT_ENTITLEMENTS } from "@/constants/colors";
 import { useAuth } from "@/providers/AuthProvider";
 import { useRevenueCat } from "@/providers/RevenueCatProvider";
+import { deriveSubscriptionAccess } from "@/hooks/useSubscriptionAccess";
 
 export type StudySourceType = "homework" | "notes" | "book" | "study_guide" | "spelling_bee";
 
@@ -637,7 +638,16 @@ export const [DataProvider, useData] = createContextHook(() => {
     }
   }, [isHydrated, subscription]);
 
-  const plan = subscription.tier;
+  // Derive authoritative access from RevenueCat + Supabase.
+  // RC active entitlement must NOT be blocked by stale Supabase expiration.
+  const subscriptionAccess = useMemo(
+    () => deriveSubscriptionAccess(rcCustomerInfo, subscription, isRcCustomerInfoFetched),
+    [rcCustomerInfo, subscription, isRcCustomerInfoFetched],
+  );
+
+  // Derive limits from the authoritative subscription access tier
+  // (RC entitlement active => pro limits even if Supabase says expired)
+  const plan = subscriptionAccess.activeTier;
 
   const limits = useMemo(() => {
     if (plan === "pro") {
@@ -658,7 +668,8 @@ export const [DataProvider, useData] = createContextHook(() => {
 
   const addStudySource = useCallback(
     async (input: Omit<StudySource, "id" | "createdAt">) => {
-      if (!hasFullSubscriptionAccess(subscription)) {
+      if (!subscriptionAccess.hasAccess) {
+        console.log("[DataProvider] addStudySource BLOCKED — hasAccess=false, effectiveStatus:", subscriptionAccess.effectiveStatus);
         throw new Error("Choose a plan to continue creating study sources.");
       }
       const next: StudySource = {
@@ -670,12 +681,12 @@ export const [DataProvider, useData] = createContextHook(() => {
       setStudySources((prev) => [next, ...prev]);
       return next;
     },
-    [subscription],
+    [subscriptionAccess],
   );
 
   const upsertQuiz = useCallback(async (quiz: Quiz) => {
-    if (!hasFullSubscriptionAccess(subscription)) {
-      console.log("[DataProvider] upsertQuiz BLOCKED — subscription:", subscription);
+    if (!subscriptionAccess.hasAccess) {
+      console.log("[DataProvider] upsertQuiz BLOCKED — hasAccess=false, effectiveStatus:", subscriptionAccess.effectiveStatus);
       throw new Error("Choose a plan to continue creating quizzes.");
     }
     const normalizedQuiz = normalizeQuiz(quiz);
@@ -687,7 +698,7 @@ export const [DataProvider, useData] = createContextHook(() => {
       copy[idx] = normalizedQuiz;
       return copy;
     });
-  }, [subscription]);
+  }, [subscriptionAccess]);
 
   const addResult = useCallback(
     async (r: Omit<QuizResult, "id" | "completedAt">) => {
@@ -784,8 +795,18 @@ export const [DataProvider, useData] = createContextHook(() => {
       const recentLocalUpdate = sinceLocalUpdateMs < 30_000;
       const remoteWouldDowngrade = !hasFreeAccess && (normalizedStatus === "inactive" || normalizedStatus === "expired");
 
+      // RevenueCat entitlement check: if RC currently reports an active
+      // Pro/Starter entitlement, a stale Supabase "expired" must NOT
+      // downgrade the client state. RC is the authoritative access gate.
+      const rcHasPro = !!rcCustomerInfo?.entitlements.active[REVENUECAT_ENTITLEMENTS.pro]
+        || !!rcCustomerInfo?.entitlements.active[REVENUECAT_ENTITLEMENTS.pro_annual];
+      const rcHasStarter = !!rcCustomerInfo?.entitlements.active[REVENUECAT_ENTITLEMENTS.starter];
+      const rcHasActiveEntitlement = rcHasPro || rcHasStarter;
+
       setSubscription((prev) => {
         const localHasAccess = prev.freeAccess === true || prev.status === "active" || prev.status === "trial";
+
+        // Skip downgrade when: recent local update + local has access + remote wants to downgrade
         if (recentLocalUpdate && localHasAccess && remoteWouldDowngrade) {
           console.log("[DataProvider] syncSubscriptionFromSupabase: skipping stale remote downgrade after recent local update", {
             sinceLocalUpdateMs,
@@ -794,6 +815,25 @@ export const [DataProvider, useData] = createContextHook(() => {
           });
           return prev;
         }
+
+        // Skip downgrade when: RevenueCat currently has an active entitlement
+        // but Supabase says expired/inactive (stale webhook / missed renewal)
+        if (rcHasActiveEntitlement && remoteWouldDowngrade) {
+          console.log("[DataProvider] syncSubscriptionFromSupabase: RC entitlement active, ignoring stale Supabase downgrade", {
+            rcHasPro,
+            rcHasStarter,
+            remoteStatus: normalizedStatus,
+            remoteTier: normalizedTier,
+          });
+          // Preserve the existing local state (which should be active from RC)
+          // but update the tier to match RC if Supabase tier is lower
+          const rcTier = rcHasPro ? "pro" : "starter";
+          if (prev.tier !== rcTier || prev.status !== "active") {
+            return { ...prev, tier: rcTier, plan: rcTier, status: "active" };
+          }
+          return prev;
+        }
+
         return {
           ...prev,
           plan: normalizedTier,
@@ -823,7 +863,7 @@ export const [DataProvider, useData] = createContextHook(() => {
       }
       return false;
     }
-  }, [waitForSession]);
+  }, [waitForSession, rcCustomerInfo]);
 
   const saveSubscriptionToSupabase = useCallback(async (
     userId: string,
@@ -2151,6 +2191,7 @@ export const [DataProvider, useData] = createContextHook(() => {
     quizzes,
     results,
     subscription,
+    subscriptionAccess,
     transactions,
     limits,
     snoozeCountToday,
@@ -2210,7 +2251,7 @@ export const [DataProvider, useData] = createContextHook(() => {
     hasSelectedPlan,
     setHasSelectedPlan,
   }), [
-    isHydrated, hasCheckedRemoteSubscription, isSubscriptionLoading, hasActiveSubscription, studySources, quizzes, results, subscription, transactions,
+    isHydrated, hasCheckedRemoteSubscription, isSubscriptionLoading, hasActiveSubscription, studySources, quizzes, results, subscription, subscriptionAccess, transactions,
     limits, snoozeCountToday, streakCount, addStudySource, upsertQuiz,
     addResult, setPlan, syncSubscriptionFromSupabase, getDueQuiz, markQuizFired, snoozeQuiz,
     updateScheduleStatus, updateQuizSchedule, bannerAds, bannerAdsLoaded,

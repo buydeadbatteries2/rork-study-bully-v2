@@ -470,11 +470,11 @@ const QUIZ_CARD_COLORS: Record<PersonaType, QuizCardColor> = {
 export default function QuizzesScreen() {
   const { theme, mode } = useTheme();
   const { quizId } = useLocalSearchParams<Params>();
-  const { quizzes, addResult, upsertQuiz, updateScheduleStatus, markQuizFired, deleteQuiz, studySources, subscription } = useData();
+  const { quizzes, addResult, upsertQuiz, updateScheduleStatus, markQuizFired, deleteQuiz, studySources, subscription, subscriptionAccess } = useData();
   const insets = useSafeAreaInsets();
-  const isProSubscriber = subscription.tier === "pro";
+  const isProSubscriber = subscriptionAccess.isProActive;
   const { playTap, playSelect, playSuccess, playNavigate, playToggle } = useButtonSound();
-  const previousSubscriptionTierRef = useRef(subscription.tier);
+  const previousSubscriptionTierRef = useRef(subscriptionAccess.activeTier);
   const startedQuizSessionRef = useRef<string | null>(null);
 
   const [, setCountdownTick] = useState<number>(0);
@@ -909,7 +909,7 @@ export default function QuizzesScreen() {
       
       const personaContent = await getPersonaNotificationContent({
         quizTitle: quiz.title,
-        persona: getEffectiveQuizPersona(quiz.persona, subscription.tier === "pro"),
+        persona: getEffectiveQuizPersona(quiz.persona, subscriptionAccess.activeTier === "pro"),
       });
       const nextMs = getNextQuizTime(quiz);
       if (nextMs === null || nextMs <= 0) {
@@ -941,7 +941,7 @@ export default function QuizzesScreen() {
     } catch (e) {
       console.log("[Quizzes] Schedule notification error", e);
     }
-  }, [subscription.tier]);
+  }, [subscriptionAccess.activeTier]);
 
   const syncQuizCountdownOnStart = useCallback(async (targetQuiz: Quiz) => {
     if (targetQuiz.schedule.status !== "active") {
@@ -1138,11 +1138,11 @@ export default function QuizzesScreen() {
   }, [isProSubscriber, playHaptic, requestNotificationPermission, scheduleQuizNotification, upsertQuiz]);
 
   useEffect(() => {
-    if (previousSubscriptionTierRef.current === subscription.tier) {
+    if (previousSubscriptionTierRef.current === subscriptionAccess.activeTier) {
       return;
     }
 
-    previousSubscriptionTierRef.current = subscription.tier;
+    previousSubscriptionTierRef.current = subscriptionAccess.activeTier;
     const activeQuizzes = quizzes.filter((item) => item.schedule.status === "active");
 
     if (activeQuizzes.length === 0) {
@@ -1150,14 +1150,14 @@ export default function QuizzesScreen() {
     }
 
     console.log("[Quizzes] Subscription tier changed, rescheduling active quiz notifications", {
-      tier: subscription.tier,
+      tier: subscriptionAccess.activeTier,
       activeQuizCount: activeQuizzes.length,
     });
 
     activeQuizzes.forEach((item) => {
       void scheduleQuizNotification(item);
     });
-  }, [quizzes, scheduleQuizNotification, subscription.tier]);
+  }, [quizzes, scheduleQuizNotification, subscriptionAccess.activeTier]);
 
   const onDeleteQuiz = useCallback(async () => {
     if (!editingQuiz) return;

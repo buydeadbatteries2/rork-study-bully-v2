@@ -374,7 +374,7 @@ function SchoolProfileSection({ user, theme, handleProfileFieldChange, setHasPro
 export default function ProfileScreen() {
   const { theme, mode, toggleMode, save } = useTheme();
   const { user, updateProfile, saveProfilePatchToSupabase, saveProfileToSupabase, signOut, deleteAccount } = useAuth();
-  const { subscription, setPlan, cancelSubscription, cancelTrial, transactions, getAdCountForDate, addBannerAd, getUserBannerAds, bannerAds, getFreeAdsAvailable, getNextFreeAdProgress, addTransaction } = useData();
+  const { subscription, subscriptionAccess, setPlan, cancelSubscription, cancelTrial, transactions, getAdCountForDate, addBannerAd, getUserBannerAds, bannerAds, getFreeAdsAvailable, getNextFreeAdProgress, addTransaction } = useData();
   const { offerings, purchasePackage, purchaseProduct, isReady: rcReady, customerInfo, hasEntitlement } = useRevenueCat();
   const { balance: bullyBucksBalance, isLoadingBalance: isLoadingBullyBucksBalance, spend: spendBullyBucks, refetchBalance: refetchBullyBucks } = useBullyBucks();
   const buyBullyBucksCardRef = useRef<BuyBullyBucksCardHandle>(null);
@@ -419,6 +419,13 @@ export default function ProfileScreen() {
   const hasFreeAccess = subscription.freeAccess === true;
 
   const isProAnnualSubscriber = hasEntitlement(REVENUECAT_ENTITLEMENTS.pro_annual);
+  // Authoritative tier from RC entitlement (not stale Supabase string)
+  const effectiveTier = subscriptionAccess.activeTier;
+  const isRcProActive = subscriptionAccess.isProActive;
+  // Display status from RC entitlement — never show "Expired" when RC is active
+  const isDisplayActive = subscriptionAccess.hasAccess;
+  const displayStatus = subscriptionAccess.effectiveStatus;
+
   const proAnnualExpirationDate = useMemo(() => {
     const entitlement = customerInfo?.entitlements.active[REVENUECAT_ENTITLEMENTS.pro_annual];
     const purchaseDate = entitlement?.originalPurchaseDate ?? entitlement?.latestPurchaseDate ?? null;
@@ -433,8 +440,9 @@ export default function ProfileScreen() {
     const oneMonthFromNow = Date.now() + 30 * 24 * 60 * 60 * 1000;
     return expiry <= oneMonthFromNow;
   }, [proAnnualExpirationDate]);
-  const isStarterBtnDisabled = (!isProAnnualSubscriber && subscription.tier === "starter") || (isProAnnualSubscriber && !isWithinOneMonthOfProAnnualExpiry);
-  const isProMonthlyBtnDisabled = (!isProAnnualSubscriber && subscription.tier === "pro") || (isProAnnualSubscriber && !isWithinOneMonthOfProAnnualExpiry);
+  // "Current Plan" should only show when the RC entitlement is actually active
+  const isStarterBtnDisabled = (!isProAnnualSubscriber && effectiveTier === "starter" && isDisplayActive) || (isProAnnualSubscriber && !isWithinOneMonthOfProAnnualExpiry);
+  const isProMonthlyBtnDisabled = (!isProAnnualSubscriber && effectiveTier === "pro" && isRcProActive) || (isProAnnualSubscriber && !isWithinOneMonthOfProAnnualExpiry);
 
   useEffect(() => {
     if (hasFreeAccess) {
@@ -655,10 +663,12 @@ export default function ProfileScreen() {
   }, [subscription.accessUntil, subscription.renewalDate]);
 
   const renewalDateFormatted = useMemo(() => {
-    const dateStr = isProAnnualSubscriber ? proAnnualExpirationDate ?? subscription.renewalDate : subscription.renewalDate;
+    // Prefer RC entitlement expiration date (authoritative) over Supabase
+    const rcExpiration = subscriptionAccess.expirationDate;
+    const dateStr = isProAnnualSubscriber ? proAnnualExpirationDate ?? rcExpiration ?? subscription.renewalDate : rcExpiration ?? subscription.renewalDate;
     if (!dateStr) return "";
     return formatSubscriptionDate(dateStr);
-  }, [isProAnnualSubscriber, proAnnualExpirationDate, subscription.renewalDate]);
+  }, [isProAnnualSubscriber, proAnnualExpirationDate, subscriptionAccess.expirationDate, subscription.renewalDate]);
 
   const [adCountCache, setAdCountCache] = useState<Record<string, number>>({});
 
@@ -1504,12 +1514,12 @@ export default function ProfileScreen() {
           {() => (
             <>
           <View style={[styles.planBadge, { 
-            backgroundColor: subscription.tier === "pro" ? theme.accent + "15" : theme.surface2,
-            borderColor: subscription.tier === "pro" ? theme.accent + "30" : theme.border,
+            backgroundColor: effectiveTier === "pro" ? theme.accent + "15" : theme.surface2,
+            borderColor: effectiveTier === "pro" ? theme.accent + "30" : theme.border,
           }]}>
             <View style={styles.planBadgeRow}>
-              <Text style={[styles.planName, { color: subscription.tier === "pro" ? theme.accent : theme.text }]}>
-                {formatEditionPlanLabel(subscription.plan)}
+              <Text style={[styles.planName, { color: effectiveTier === "pro" ? theme.accent : theme.text }]}>
+                {formatEditionPlanLabel(effectiveTier)}
               </Text>
               {hasFreeAccess && (
                 <View style={[styles.trialChip, { backgroundColor: theme.success + "20" }]}>
@@ -1524,14 +1534,16 @@ export default function ProfileScreen() {
                 </View>
               )}
             </View>
-            {!!renewalDateFormatted && subscription.status !== "cancelled" && !hasFreeAccess && (
+            {!!renewalDateFormatted && displayStatus !== "cancelled" && !hasFreeAccess && (
               <Text testID="subscriptionRenewalDate" style={[styles.planStatus, { color: theme.muted }]}>Renewal date: {renewalDateFormatted}</Text>
             )}
-            <Text style={[styles.planStatus, { color: hasFreeAccess ? theme.success : subscription.status === "cancelled" ? theme.danger : theme.muted }]}>
+            <Text style={[styles.planStatus, { color: hasFreeAccess ? theme.success : displayStatus === "cancelled" ? theme.danger : isDisplayActive ? theme.success : theme.muted }]}>
               {hasFreeAccess ? "Admin granted Free Access • Pro unlocked at no charge" :
-               subscription.status === "trial" ? `Free trial • ${trialDaysRemaining} days left` :
-               subscription.status === "cancelled" ? `Cancelled • Access until ${accessUntilFormatted}` :
-               subscription.status}
+               displayStatus === "trial" ? `Free trial • ${trialDaysRemaining} days left` :
+               displayStatus === "cancelled" ? `Cancelled • Access until ${accessUntilFormatted}` :
+               isDisplayActive ? "Active" :
+               displayStatus === "expired" ? "Expired" :
+               displayStatus}
             </Text>
           </View>
 
@@ -1547,7 +1559,7 @@ export default function ProfileScreen() {
                   <Text style={[styles.planLimitItemLabel, { color: theme.muted }]}>Study sources / mo</Text>
                 </View>
                 <Text style={[styles.planLimitItemValue, { color: theme.text }]}>
-                  {subscription.tier === "pro" ? "100" : "25"}
+                  {effectiveTier === "pro" ? "100" : "25"}
                 </Text>
               </View>
               <View style={[styles.planLimitItem, { backgroundColor: theme.tint + "08" }]}>
@@ -1556,7 +1568,7 @@ export default function ProfileScreen() {
                   <Text style={[styles.planLimitItemLabel, { color: theme.muted }]}>Captures / month</Text>
                 </View>
                 <Text style={[styles.planLimitItemValue, { color: theme.text }]}>
-                  {subscription.tier === "pro" ? USAGE_LIMITS.capture.pro.monthly : USAGE_LIMITS.capture.starter.monthly}
+                  {effectiveTier === "pro" ? USAGE_LIMITS.capture.pro.monthly : USAGE_LIMITS.capture.starter.monthly}
                 </Text>
               </View>
               <View style={[styles.planLimitItem, { backgroundColor: theme.success + "08" }]}>
@@ -1565,7 +1577,7 @@ export default function ProfileScreen() {
                   <Text style={[styles.planLimitItemLabel, { color: theme.muted }]}>Quizzes / month</Text>
                 </View>
                 <Text style={[styles.planLimitItemValue, { color: theme.text }]}>
-                  {subscription.tier === "pro" ? "Unlimited" : "40"}
+                  {effectiveTier === "pro" ? "Unlimited" : "40"}
                 </Text>
               </View>
               <View style={[styles.planLimitItem, { backgroundColor: theme.success + "08" }]}>
@@ -1574,7 +1586,7 @@ export default function ProfileScreen() {
                   <Text style={[styles.planLimitItemLabel, { color: theme.muted }]}>Active schedules</Text>
                 </View>
                 <Text style={[styles.planLimitItemValue, { color: theme.text }]}>
-                  {subscription.tier === "pro" ? "Unlimited" : "3"}
+                  {effectiveTier === "pro" ? "Unlimited" : "3"}
                 </Text>
               </View>
               <View style={[styles.planLimitItem, { backgroundColor: theme.accent + "08" }]}>
@@ -1583,10 +1595,10 @@ export default function ProfileScreen() {
                   <Text style={[styles.planLimitItemLabel, { color: theme.muted }]}>Snoozes / day</Text>
                 </View>
                 <Text style={[styles.planLimitItemValue, { color: theme.text }]}>
-                  {subscription.tier === "pro" ? "10" : "2"}
+                  {effectiveTier === "pro" ? "10" : "2"}
                 </Text>
               </View>
-              {subscription.tier === "pro" && (
+              {effectiveTier === "pro" && (
                 <View style={[styles.planLimitItem, { backgroundColor: theme.accent + "08" }]}>
                   <View style={styles.planLimitItemHeader}>
                     <MessageCircle color={theme.accent} size={14} />
@@ -1597,7 +1609,7 @@ export default function ProfileScreen() {
                   </Text>
                 </View>
               )}
-              {subscription.tier === "pro" && (
+              {effectiveTier === "pro" && (
                 <View style={[styles.planLimitItem, { backgroundColor: theme.accent + "08" }]}>
                   <View style={styles.planLimitItemHeader}>
                     <MessageCircle color={theme.accent} size={14} />
@@ -1608,7 +1620,7 @@ export default function ProfileScreen() {
                   </Text>
                 </View>
               )}
-              {subscription.tier === "pro" && (
+              {effectiveTier === "pro" && (
                 <View style={[styles.planLimitItem, { backgroundColor: (user?.registeredVersion === "school" ? "#FACC15" : user?.registeredVersion === "college" ? "#F59E0B" : "#3B82F6") + "08" }]}>
                   <View style={styles.planLimitItemHeader}>
                     <Mail color={user?.registeredVersion === "school" ? "#FACC15" : user?.registeredVersion === "college" ? "#F59E0B" : "#3B82F6"} size={14} />
@@ -1622,7 +1634,7 @@ export default function ProfileScreen() {
                 </View>
               )}
             </View>
-            {subscription.tier === "starter" && (
+            {effectiveTier === "starter" && (
               <View style={[styles.planUpgradeHint, { backgroundColor: theme.accent + "10" }]}>
                 <Crown color={theme.accent} size={14} />
                 <Text style={[styles.planUpgradeHintText, { color: theme.accent }]}>
@@ -1718,7 +1730,7 @@ export default function ProfileScreen() {
             </View>
           </TouchableOpacity>
 
-          {subscription.tier === "pro" && (
+          {effectiveTier === "pro" && (
             <TouchableOpacity
               style={[styles.settingRow, { borderBottomColor: theme.border }]}
               onPress={() => { playTap(); setShowThemeModal(true); }}
@@ -2306,10 +2318,10 @@ export default function ProfileScreen() {
             >
               <View style={[styles.planCard, { 
                 backgroundColor: theme.surface, 
-                borderColor: (!isProAnnualSubscriber && subscription.tier === "starter") ? theme.tint : theme.border,
-                borderWidth: (!isProAnnualSubscriber && subscription.tier === "starter") ? 2 : 1,
+                borderColor: (!isProAnnualSubscriber && effectiveTier === "starter" && isDisplayActive) ? theme.tint : theme.border,
+                borderWidth: (!isProAnnualSubscriber && effectiveTier === "starter" && isDisplayActive) ? 2 : 1,
               }]}>
-                {!isProAnnualSubscriber && subscription.tier === "starter" && (
+                {!isProAnnualSubscriber && effectiveTier === "starter" && isDisplayActive && (
                   <View style={[styles.currentBadge, { backgroundColor: theme.tint }]}>
                     <Text style={styles.currentBadgeText}>CURRENT</Text>
                   </View>
@@ -2397,17 +2409,17 @@ export default function ProfileScreen() {
                     styles.selectPlanText, 
                     { color: isStarterBtnDisabled ? theme.muted : "#FFFFFF" }
                   ]}>
-                    {(!isProAnnualSubscriber && subscription.tier === "starter") ? "Current Plan" : (isProAnnualSubscriber && !isWithinOneMonthOfProAnnualExpiry) ? "Available Near Renewal" : `Select ${user?.registeredVersion === 'school' ? 'School Age' : user?.registeredVersion === 'careers' ? 'Careers' : 'College Years'} Starter`}
+                    {(!isProAnnualSubscriber && effectiveTier === "starter" && isDisplayActive) ? "Current Plan" : (isProAnnualSubscriber && !isWithinOneMonthOfProAnnualExpiry) ? "Available Near Renewal" : `Select ${user?.registeredVersion === 'school' ? 'School Age' : user?.registeredVersion === 'careers' ? 'Careers' : 'College Years'} Starter`}
                   </Text>
                 </TouchableOpacity>
               </View>
 
               <View style={[styles.planCard, { 
                 backgroundColor: theme.surface, 
-                borderColor: (!isProAnnualSubscriber && subscription.tier === "pro") ? theme.accent : theme.border,
-                borderWidth: (!isProAnnualSubscriber && subscription.tier === "pro") ? 2 : 1,
+                borderColor: (!isProAnnualSubscriber && effectiveTier === "pro" && isRcProActive) ? theme.accent : theme.border,
+                borderWidth: (!isProAnnualSubscriber && effectiveTier === "pro" && isRcProActive) ? 2 : 1,
               }]}>
-                {!isProAnnualSubscriber && subscription.tier === "pro" && (
+                {!isProAnnualSubscriber && effectiveTier === "pro" && isRcProActive && (
                   <View style={[styles.currentBadge, { backgroundColor: theme.accent }]}>
                     <Text style={styles.currentBadgeText}>CURRENT</Text>
                   </View>
@@ -2423,7 +2435,7 @@ export default function ProfileScreen() {
                 </Text>
                 <Text style={[styles.planPrice, { color: theme.text }]}>$5.99<Text style={[styles.planPeriod, { color: theme.muted }]}>/mo</Text></Text>
                 
-                {!subscription.trialUsed && subscription.tier !== "pro" && (
+                {!subscription.trialUsed && effectiveTier !== "pro" && (
                   <View style={[styles.freeTrialBanner, { backgroundColor: theme.success + "15", borderColor: theme.success + "30" }]}>
                     <Gift color={theme.success} size={16} />
                     <Text style={[styles.freeTrialText, { color: theme.success }]}>7-Day Free Trial for new users!</Text>
@@ -2511,7 +2523,7 @@ export default function ProfileScreen() {
                     styles.selectPlanText, 
                     { color: isProMonthlyBtnDisabled ? theme.muted : "#FFFFFF" }
                   ]}>
-                    {(!isProAnnualSubscriber && subscription.tier === "pro") ? "Current Plan" : (isProAnnualSubscriber && !isWithinOneMonthOfProAnnualExpiry) ? "Available Near Renewal" : !subscription.trialUsed ? `Start 7-Day Free Trial` : `Upgrade to ${user?.registeredVersion === 'school' ? 'School Age' : user?.registeredVersion === 'careers' ? 'Careers' : 'College Years'} Pro`}
+                    {(!isProAnnualSubscriber && effectiveTier === "pro" && isRcProActive) ? "Current Plan" : (isProAnnualSubscriber && !isWithinOneMonthOfProAnnualExpiry) ? "Available Near Renewal" : !subscription.trialUsed ? `Start 7-Day Free Trial` : `Upgrade to ${user?.registeredVersion === 'school' ? 'School Age' : user?.registeredVersion === 'careers' ? 'Careers' : 'College Years'} Pro`}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -2648,7 +2660,7 @@ export default function ProfileScreen() {
                 </View>
               )}
 
-              {(subscription.status === "active" || subscription.status === "trial") && !subscription.isFreeTrial && !showCancelConfirm && (
+              {(displayStatus === "active" || displayStatus === "trial") && !subscription.isFreeTrial && !showCancelConfirm && (
                 <View style={[styles.subManageSection, { backgroundColor: theme.surface, borderColor: theme.border }]}>
                   <View style={styles.subManageHeader}>
                     <Settings color={theme.muted} size={18} />
@@ -2709,7 +2721,7 @@ export default function ProfileScreen() {
                 </View>
               )}
 
-              {subscription.status === "cancelled" && (
+              {displayStatus === "cancelled" && (
                 <View style={[styles.subManageSection, { backgroundColor: theme.surface, borderColor: theme.danger + "40" }]}>
                   <View style={styles.subManageHeader}>
                     <XCircle color={theme.danger} size={18} />

@@ -159,7 +159,7 @@ const TIME_OPTIONS = [
 export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
   const { theme, mode } = useTheme();
   const { user } = useAuth();
-  const { addStudySource, upsertQuiz, limits, studySources, quizzes, subscription } = useData();
+  const { addStudySource, upsertQuiz, limits, studySources, quizzes, subscription, subscriptionAccess } = useData();
   const insets = useSafeAreaInsets();
   const { playTap, playSelect, playSuccess, playToggle } = useButtonSound();
 
@@ -190,10 +190,10 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
   const [captureUsageLoaded, setCaptureUsageLoaded] = useState<boolean>(false);
 
   const monthlyCaptureLimit = useMemo(() => {
-    return subscription.tier === "pro"
+    return subscriptionAccess.activeTier === "pro"
       ? USAGE_LIMITS.capture.pro.monthly
       : USAGE_LIMITS.capture.starter.monthly;
-  }, [subscription.tier]);
+  }, [subscriptionAccess.activeTier]);
 
   const capturesRemaining = Math.max(0, monthlyCaptureLimit - monthlyCaptureCount);
   const isAtCaptureLimit = monthlyCaptureCount >= monthlyCaptureLimit;
@@ -247,9 +247,9 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
   }, [limits.quizzesPerMonth, quizzes.length]);
 
   const maxImages = useMemo(() => {
-    const currentPlan: UserPlan = subscription.tier === "pro" ? "pro" : "starter";
+    const currentPlan: UserPlan = subscriptionAccess.activeTier === "pro" ? "pro" : "starter";
     return PLAN_DOCUMENT_LIMITS[currentPlan].maxImages;
-  }, [subscription.tier]);
+  }, [subscriptionAccess.activeTier]);
 
   const canAddMoreImages = useMemo(() => {
     return pickedImages.length < maxImages;
@@ -261,7 +261,7 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
 
   const pickFromLibrary = useCallback(async () => {
     if (!canAddMoreImages) {
-      Alert.alert("Limit reached", `You can add up to ${maxImages} images per quiz.${subscription.tier === "starter" ? " Upgrade to Pro for more!" : ""}`);
+      Alert.alert("Limit reached", `You can add up to ${maxImages} images per quiz.${subscriptionAccess.activeTier === "starter" ? " Upgrade to Pro for more!" : ""}`);
       return;
     }
     try {
@@ -291,11 +291,11 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
       console.log("[Capture] pickFromLibrary error", e);
       Alert.alert("Error", "Couldn't open photo library.");
     }
-  }, [title, canAddMoreImages, maxImages, subscription.tier]);
+  }, [title, canAddMoreImages, maxImages, subscriptionAccess.activeTier]);
 
   const captureWithCamera = useCallback(async () => {
     if (!canAddMoreImages) {
-      Alert.alert("Limit reached", `You can add up to ${maxImages} images per quiz.${subscription.tier === "starter" ? " Upgrade to Pro for more!" : ""}`);
+      Alert.alert("Limit reached", `You can add up to ${maxImages} images per quiz.${subscriptionAccess.activeTier === "starter" ? " Upgrade to Pro for more!" : ""}`);
       return;
     }
     try {
@@ -330,7 +330,7 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
       console.log("[Capture] captureWithCamera error", e);
       Alert.alert("Error", "Couldn't open camera.");
     }
-  }, [title, canAddMoreImages, maxImages, subscription.tier]);
+  }, [title, canAddMoreImages, maxImages, subscriptionAccess.activeTier]);
 
   const toggleDow = useCallback((dow: number) => {
     setDaysOfWeek((prev) => {
@@ -438,7 +438,7 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
     if (isAtCaptureLimit) {
       Alert.alert(
         "Capture Limit Reached",
-        `You've used all ${monthlyCaptureLimit} captures for this month. ${subscription.tier === "starter" ? "Upgrade to Pro for 100 captures/month!" : "Your limit resets next month."}`
+        `You've used all ${monthlyCaptureLimit} captures for this month. ${subscriptionAccess.activeTier === "starter" ? "Upgrade to Pro for 100 captures/month!" : "Your limit resets next month."}`
       );
       return;
     }
@@ -457,7 +457,7 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
     try {
       setIsWorking(true);
 
-      const currentPlan: UserPlan = subscription.tier === "pro" ? "pro" : "starter";
+      const currentPlan: UserPlan = subscriptionAccess.activeTier === "pro" ? "pro" : "starter";
       const processedDocument = await processDocumentImagesToQuiz({
         images: pickedImages,
         plan: currentPlan,
@@ -661,7 +661,7 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
     pickedImages,
     questionCount,
     passingThreshold,
-    subscription.tier,
+    subscriptionAccess.activeTier,
     totalQuestionsToGenerate,
     startHour,
     title,
@@ -731,13 +731,13 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
                   </Text>
                 </View>
                 <View style={[styles.captureCountdownBadge, {
-                  backgroundColor: subscription.tier === "pro" ? "#10B981" + "20" : "#F59E0B" + "20",
+                  backgroundColor: subscriptionAccess.activeTier === "pro" ? "#10B981" + "20" : "#F59E0B" + "20",
                 }]}>
-                  {subscription.tier === "pro" && <Crown color="#10B981" size={12} />}
+                  {subscriptionAccess.activeTier === "pro" && <Crown color="#10B981" size={12} />}
                   <Text style={[styles.captureCountdownBadgeText, {
-                    color: subscription.tier === "pro" ? "#10B981" : "#F59E0B",
+                    color: subscriptionAccess.activeTier === "pro" ? "#10B981" : "#F59E0B",
                   }]}>
-                    {subscription.tier === "pro" ? "Pro" : "Starter"}
+                    {subscriptionAccess.activeTier === "pro" ? "Pro" : "Starter"}
                   </Text>
                 </View>
               </View>
@@ -749,7 +749,7 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
                   }]} />
                 </View>
               )}
-              {isAtCaptureLimit && subscription.tier === "starter" && (
+              {isAtCaptureLimit && subscriptionAccess.activeTier === "starter" && (
                 <Text style={[styles.captureUpgradeHint, { color: theme.danger }]}>
                   Upgrade to Pro for 100 captures/month
                 </Text>
@@ -820,7 +820,7 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
                   <FileText color={theme.muted} size={28} />
                 </View>
                 <Text style={[styles.previewEmptyText, { color: theme.muted }]}>
-                  Add up to {maxImages} photos{subscription.tier === "starter" ? ` (Pro: ${PLAN_DOCUMENT_LIMITS.pro.maxImages} photos per quiz)` : ""}
+                  Add up to {maxImages} photos{subscriptionAccess.activeTier === "starter" ? ` (Pro: ${PLAN_DOCUMENT_LIMITS.pro.maxImages} photos per quiz)` : ""}
                 </Text>
               </View>
             )}
@@ -978,7 +978,7 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
                   setFieldErrors((previous) => ({ ...previous, totalQuestionsToGenerate: undefined }));
                 }
               }}
-              placeholder={`e.g., ${PLAN_QUIZ_LIMITS[subscription.tier === "pro" ? "pro" : "starter"].maxTotalQuestions}`}
+              placeholder={`e.g., ${PLAN_QUIZ_LIMITS[subscriptionAccess.activeTier === "pro" ? "pro" : "starter"].maxTotalQuestions}`}
               placeholderTextColor={theme.muted}
               keyboardType="number-pad"
               style={[
@@ -1008,7 +1008,7 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
                   setFieldErrors((previous) => ({ ...previous, questionCount: undefined }));
                 }
               }}
-              placeholder={`e.g., ${PLAN_QUIZ_LIMITS[subscription.tier === "pro" ? "pro" : "starter"].maxQuizQuestions}`}
+              placeholder={`e.g., ${PLAN_QUIZ_LIMITS[subscriptionAccess.activeTier === "pro" ? "pro" : "starter"].maxQuizQuestions}`}
               placeholderTextColor={theme.muted}
               keyboardType="number-pad"
               style={[
@@ -1025,7 +1025,7 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
               <Text style={[styles.errorText, { color: theme.danger }]} testID="captureQuestionCountError">{fieldErrors.questionCount}</Text>
             ) : null}
             <Text style={[styles.questionHint, { color: theme.muted }]}>
-              Each quiz session will randomize {questionCount || PLAN_QUIZ_LIMITS[subscription.tier === "pro" ? "pro" : "starter"].maxQuizQuestions} questions from the {totalQuestionsToGenerate || PLAN_QUIZ_LIMITS[subscription.tier === "pro" ? "pro" : "starter"].maxTotalQuestions} generated
+              Each quiz session will randomize {questionCount || PLAN_QUIZ_LIMITS[subscriptionAccess.activeTier === "pro" ? "pro" : "starter"].maxQuizQuestions} questions from the {totalQuestionsToGenerate || PLAN_QUIZ_LIMITS[subscriptionAccess.activeTier === "pro" ? "pro" : "starter"].maxTotalQuestions} generated
             </Text>
 
             <Text style={[styles.label, { color: theme.muted }]}>Passing Score Threshold</Text>

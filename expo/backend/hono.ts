@@ -4,11 +4,15 @@ import { cors } from "hono/cors";
 
 import { appRouter } from "./trpc/app-router";
 import { createContext } from "./trpc/create-context";
+import revenuecatWebhook from "./revenuecat-webhook";
 
 type Bindings = {
   EXPO_PUBLIC_SUPABASE_URL?: string;
   EXPO_PUBLIC_SUPABASE_ANON_KEY?: string;
   RESEND_API_KEY?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
+  REVENUECAT_WEBHOOK_AUTHORIZATION?: string;
+  REVENUECAT_SECRET_API_KEY?: string;
   [key: string]: string | undefined;
 };
 
@@ -26,6 +30,9 @@ app.use(
     },
   }),
 );
+
+// RevenueCat webhook endpoint — mounted before the root route
+app.route("/", revenuecatWebhook);
 
 app.get("/", (c) => {
   return c.json({ status: "ok", message: "API is running", timestamp: Date.now() });
