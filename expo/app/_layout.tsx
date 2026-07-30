@@ -117,8 +117,8 @@ export default function RootLayout() {
         <GestureHandlerRootView style={styles.flex}>
           <RevenueCatProvider>
             <AuthProvider>
-              <RevenueCatAuthSync />
               <DataProvider>
+                <RevenueCatAuthSync />
                 <BattleProvider>
                   <BullyBucksProvider>
                   <FocusLockProvider>
