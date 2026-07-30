@@ -7,6 +7,10 @@
  *   customerInfo.entitlements.active[PRO_ENTITLEMENT_ID]
  * or the pro_annual entitlement. A stale Supabase expiration date must NOT
  * cause an active RevenueCat subscriber to be treated as expired.
+ *
+ * This is the single source of truth for client-side subscription access.
+ * All UI components and data gates should use subscriptionAccess.hasAccess
+ * instead of the legacy hasFullSubscriptionAccess(subscription) helper.
  */
 
 import { useMemo } from "react";

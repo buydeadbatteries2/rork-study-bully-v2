@@ -1209,11 +1209,11 @@ export const [DataProvider, useData] = createContextHook(() => {
       return;
     }
 
-    const cachedHasAccess = hasFullSubscriptionAccess(subscription);
+    const cachedHasAccess = subscriptionAccess.hasAccess;
 
     if (!hasCheckedRemoteSubscription) {
       if (cachedHasAccess) {
-        console.log("[DataProvider] paywall deferred: trusting Supabase active subscription while RevenueCat reconnects");
+        console.log("[DataProvider] paywall deferred: trusting cached access while remote subscription is checked");
       } else {
         console.log("[DataProvider] paywall redirect deferred: remote subscription not yet checked");
       }
@@ -1596,7 +1596,7 @@ export const [DataProvider, useData] = createContextHook(() => {
 
   const updateScheduleStatus = useCallback(
     async (quizId: string, status: ScheduleStatus) => {
-      if (!hasFullSubscriptionAccess(subscription)) {
+      if (!subscriptionAccess.hasAccess) {
         throw new Error("Choose a plan to continue scheduling quizzes.");
       }
       console.log("[DataProvider] updateScheduleStatus", quizId, status);
@@ -1615,12 +1615,12 @@ export const [DataProvider, useData] = createContextHook(() => {
         ),
       );
     },
-    [subscription],
+    [subscriptionAccess],
   );
 
   const updateQuizSchedule = useCallback(
     async (quizId: string, scheduleUpdate: Partial<QuizSchedule>) => {
-      if (!hasFullSubscriptionAccess(subscription)) {
+      if (!subscriptionAccess.hasAccess) {
         throw new Error("Choose a plan to continue scheduling quizzes.");
       }
       console.log("[DataProvider] updateQuizSchedule", quizId, scheduleUpdate);
@@ -1638,7 +1638,7 @@ export const [DataProvider, useData] = createContextHook(() => {
         ),
       );
     },
-    [subscription],
+    [subscriptionAccess],
   );
 
   const deleteQuiz = useCallback(
