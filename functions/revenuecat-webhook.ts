@@ -340,6 +340,15 @@ webhookApp.post("/revenuecat-webhook", async (c) => {
 
   const eventId = event.event_id ?? null;
   const eventType = event.type;
+
+  // Short-circuit RevenueCat TEST events — acknowledge without any DB writes.
+  // RevenueCat sends these when the user clicks "Send test event" in the dashboard.
+  // They carry a real app_user_id but are not real subscription events.
+  if (eventType === "TEST") {
+    console.log("[RevenueCatWebhook] RevenueCat TEST event acknowledged");
+    return c.json({ status: "ok", event_id: eventId });
+  }
+
   const supabaseUserId = resolveSupabaseUserId(event);
   const scrubbedPayload = scrubPayload(body);
 
@@ -436,7 +445,6 @@ webhookApp.post("/revenuecat-webhook", async (c) => {
     if (update.status === "active") {
       updatePayload.cancelled_at = null;
       updatePayload.access_until = null;
-      updatePayload.cancel_at_period_end = false;
       updatePayload.paused_until = null;
       updatePayload.pause_start_date = null;
       updatePayload.pause_months = null;
@@ -444,7 +452,6 @@ webhookApp.post("/revenuecat-webhook", async (c) => {
       updatePayload.pre_pause_tier = null;
     } else if (update.status === "cancelled") {
       updatePayload.cancelled_at = new Date().toISOString();
-      updatePayload.cancel_at_period_end = true;
       if (update.expiration_date) {
         updatePayload.access_until = update.expiration_date;
       }

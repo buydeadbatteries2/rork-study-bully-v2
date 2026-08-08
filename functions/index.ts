@@ -1,4 +1,4 @@
-// functions/index.ts — Cloudflare Worker entrypoint
+// functions/index.ts — Cloudflare Worker entrypoint for RevenueCat webhook.
 //
 // Routes inbound requests to the RevenueCat webhook handler.
 // The webhook logic lives in ./revenuecat-webhook.ts — a faithful port
