@@ -34,6 +34,7 @@ app.use(
 );
 
 // RevenueCat webhook endpoint — mounted before the root route
+// POST /revenuecat-webhook (fail-closed auth, atomic idempotency, payload scrubbing)
 app.route("/", revenuecatWebhook);
 
 app.get("/", (c) => {
