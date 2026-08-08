@@ -44,6 +44,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "@/providers/AuthProvider";
 import { useData, type Quiz, type QuizQuestion } from "@/providers/DataProvider";
+import { useSubscriptionAccess } from "@/hooks/useSubscriptionAccess";
 import { useTheme } from "@/providers/ThemeProvider";
 import { useBattle } from "@/providers/BattleProvider";
 import { useRorkAgent, createRorkTool } from "@rork-ai/toolkit-sdk";
@@ -60,7 +61,7 @@ type Message = {
 
 export default function CounselorScreen() {
   const { theme, mode } = useTheme();
-  const { results, quizzes, subscription } = useData();
+  const { results, quizzes } = useData();
   const { user } = useAuth();
   const battle = useBattle();
   const insets = useSafeAreaInsets();
@@ -80,7 +81,8 @@ export default function CounselorScreen() {
   const [isDownloadingReport, setIsDownloadingReport] = useState<boolean>(false);
   const [pdfDownloadsToday, setPdfDownloadsToday] = useState<number>(0);
 
-  const isPro = subscription.tier === "pro";
+  const { isProActive, hasFreeAccess } = useSubscriptionAccess();
+  const isPro = isProActive || hasFreeAccess;
   const userVersion = user?.registeredVersion ?? "college";
   const userRole = user?.role ?? "Student";
   const isSchoolAge = userVersion === "school";
@@ -250,6 +252,11 @@ export default function CounselorScreen() {
   const handleSend = useCallback(async () => {
     if (!input.trim() || isLoading) return;
 
+    if (!isPro) {
+      Alert.alert("Pro Required", "Counselor is a Pro feature. Upgrade to continue.");
+      return;
+    }
+
     if (isAtLimit) {
       const reason = isAtDailyLimit
         ? `You've reached your daily limit of ${dailyLimit} messages. Try again tomorrow!`
@@ -277,7 +284,7 @@ export default function CounselorScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [input, isLoading, sendMessage, isAtLimit, isAtDailyLimit, dailyLimit, monthlyLimit, user?.userId, scrollChatToEnd]);
+  }, [input, isLoading, isPro, sendMessage, isAtLimit, isAtDailyLimit, dailyLimit, monthlyLimit, user?.userId, scrollChatToEnd]);
 
   const getVersionLabel = useCallback(() => {
     switch (userVersion) {

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/providers/AuthProvider";
 import { useData, type Quiz } from "@/providers/DataProvider";
+import { useSubscriptionAccess } from "@/hooks/useSubscriptionAccess";
 import { encodeBattleQuizPayload } from "@/lib/battleQuiz";
 import { trpcClient } from "@/lib/trpc";
 import {
@@ -45,10 +46,10 @@ export type Battle = BattleRow & {
 
 export const [BattleProvider, useBattle] = createContextHook(() => {
   const { user } = useAuth();
-  const { subscription } = useData();
   const queryClient = useQueryClient();
   const currentUserId = user?.userId ?? null;
-  const isPro = subscription.tier === "pro";
+  const { isProActive, hasFreeAccess } = useSubscriptionAccess();
+  const isPro = isProActive || hasFreeAccess;
 
   const [friendCode, setFriendCode] = useState<FriendCodeRow | null>(null);
 
@@ -264,6 +265,7 @@ export const [BattleProvider, useBattle] = createContextHook(() => {
       participants: { userId: string; displayName: string }[];
     }) => {
       if (!currentUserId) throw new Error("Not logged in");
+      if (!isPro) throw new Error("Pro subscription required to create battles");
       const encodedQuizPayload = encodeBattleQuizPayload({
         id: params.quizSnapshot.id,
         title: params.quizSnapshot.title,
