@@ -106,7 +106,6 @@ export const reconciliationRouter = createTRPCRouter({
             headers: {
               "Content-Type": "application/json",
               Authorization: `Bearer ${rcSecretKey}`,
-              "X-Platform": "ios",
             },
           },
         );
@@ -134,6 +133,11 @@ export const reconciliationRouter = createTRPCRouter({
             ? proEntitlement
             : starterEntitlement;
 
+        const entitlementId = isEntitlementActive(proAnnualEntitlement)
+          ? PRO_ANNUAL_ENTITLEMENT_ID
+          : isEntitlementActive(proEntitlement)
+            ? PRO_ENTITLEMENT_ID
+            : STARTER_ENTITLEMENT_ID;
         const tier = isProActive ? "pro" : isStarterActive ? "starter" : null;
         const status = hasActiveEntitlement ? "active" : "expired";
         const expirationDate = primaryEntitlement?.expires_date ?? null;
@@ -183,12 +187,14 @@ export const reconciliationRouter = createTRPCRouter({
         if (store) {
           updatePayload.store = store;
         }
+        if (entitlementId) {
+          updatePayload.entitlement_id = entitlementId;
+        }
         updatePayload.will_renew = willRenew;
 
         if (status === "active") {
           updatePayload.cancelled_at = null;
           updatePayload.access_until = null;
-          updatePayload.cancel_at_period_end = false;
           updatePayload.paused_until = null;
         }
 
@@ -354,7 +360,6 @@ export const reconciliationRouter = createTRPCRouter({
               headers: {
                 "Content-Type": "application/json",
                 Authorization: `Bearer ${rcSecretKey}`,
-                "X-Platform": "ios",
               },
             },
           );
@@ -387,6 +392,11 @@ export const reconciliationRouter = createTRPCRouter({
               ? entitlements[PRO_ENTITLEMENT_ID]
               : entitlements[STARTER_ENTITLEMENT_ID];
           const rcExpiration = primaryEntitlement?.expires_date ?? null;
+          const rcEntitlementId = isEntitlementActive(entitlements[PRO_ANNUAL_ENTITLEMENT_ID])
+            ? PRO_ANNUAL_ENTITLEMENT_ID
+            : isEntitlementActive(entitlements[PRO_ENTITLEMENT_ID])
+              ? PRO_ENTITLEMENT_ID
+              : STARTER_ENTITLEMENT_ID;
 
           if (hasActiveEntitlement && rcTier) {
             // RevenueCat confirms active entitlement — repair needed
@@ -398,7 +408,6 @@ export const reconciliationRouter = createTRPCRouter({
                 last_verified_at: new Date().toISOString(),
                 cancelled_at: null,
                 access_until: null,
-                cancel_at_period_end: false,
                 will_renew: !primaryEntitlement?.unsubscribe_detected_at,
               };
               if (rcExpiration) {
@@ -406,6 +415,9 @@ export const reconciliationRouter = createTRPCRouter({
               }
               if (primaryEntitlement?.product_identifier) {
                 updatePayload.revenuecat_product_id = primaryEntitlement.product_identifier;
+              }
+              if (rcEntitlementId) {
+                updatePayload.entitlement_id = rcEntitlementId;
               }
 
               await serviceClient
