@@ -794,6 +794,11 @@ export function estimateQuestionsFromText(text: string): number {
   return count;
 }
 
+/** Normalizes a question prompt into a dedupe key (letters/digits only). */
+function normalizeQuestionKey(prompt: string): string {
+  return (prompt ?? "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 80);
+}
+
 export async function generateQuizFromText(params: {
   extractedText: string;
   numberOfQuestions: number;
@@ -819,6 +824,10 @@ export async function generateQuizFromText(params: {
   const estimatedTotal = estimateQuestionsFromText(extractedText);
   const rawTarget = extractAll ? Math.max(numberOfQuestions, estimatedTotal, 10) : numberOfQuestions;
   const targetQuestions = Math.min(rawTarget, planLimits.maxTotalQuestions);
+
+  // Scale the output token budget with the requested question count. A fixed
+  // small budget makes the model self-limit to only a few questions.
+  const tokenBudget = Math.min(4000, Math.max(1200, targetQuestions * 180 + 400));
 
   console.log("[ai] generateQuizFromText start", {
     chars: extractedText.length,
@@ -904,7 +913,7 @@ export async function generateQuizFromText(params: {
       questionTypeConstraint +
       "- For fill_in questions, provide the word definition or use it in a sentence as the prompt, and the correctly spelled word as the correctAnswer.\n" +
       "- Rationales should include a helpful memory tip or note about tricky letter patterns in the word.\n" +
-      `- IMPORTANT: Keep your ENTIRE response under ${plan === "pro" ? "1200" : "800"} tokens. Be concise.\n` +
+      `- IMPORTANT: Keep your ENTIRE response under ${tokenBudget} tokens. Be concise.\n` +
       (topicFocus ? `- Topic focus: ${topicFocus}.\n` : "") +
       autoCorrectInstruction +
       "\nSpelling word list:\n" +
@@ -934,24 +943,66 @@ export async function generateQuizFromText(params: {
       "- Rationales should be short and helpful (1-2 sentences).\n" +
       "- If the text contains numbered items or questions, create a question for EACH one (up to the plan limit).\n" +
       "- Keep output concise. Do not generate extra explanations, flashcards, summaries, or study plans.\n" +
-      `- IMPORTANT: Keep your ENTIRE response under ${plan === "pro" ? "1200" : "800"} tokens. Be concise in rationales and prompts.\n` +
+      `- IMPORTANT: Keep your ENTIRE response under ${tokenBudget} tokens. Be concise in rationales and prompts.\n` +
       "\nStudy text:\n" +
       extractedText;
   }
 
-  const raw = await generateText(prompt);
-  const parsed = safeJsonParse<GeneratedQuiz>(raw);
+  const firstRaw = await generateText(prompt);
+  const firstParsed = safeJsonParse<GeneratedQuiz>(firstRaw);
+  const collectedQuestions: GeneratedQuestion[] = firstParsed?.questions?.length
+    ? [...firstParsed.questions]
+    : [];
 
-  if (parsed?.questions?.length) {
-    const clampedQuestions = parsed.questions.slice(0, planLimits.maxTotalQuestions);
-    console.log("[ai] generateQuizFromText parsed", {
-      title: parsed.title,
-      rawCount: parsed.questions.length,
-      clampedCount: clampedQuestions.length,
-      plan,
-    });
+  // The model often self-limits its output and returns fewer questions than
+  // requested. Top up with additional requests so the user's requested count is
+  // honored. Skipped for numbered source documents, where the visible numbered
+  // questions define the exact set and inventing extras is not allowed.
+  const sourceHasNumberedQuestions = containsNumberedQuestions(extractedText);
+  if (!sourceHasNumberedQuestions && collectedQuestions.length > 0) {
+    const seenPrompts = new Set(
+      collectedQuestions.map((q) => normalizeQuestionKey(q.prompt)),
+    );
+    let topUpAttempts = 0;
+    while (collectedQuestions.length < targetQuestions && topUpAttempts < 2) {
+      topUpAttempts += 1;
+      const remaining = targetQuestions - collectedQuestions.length;
+      const topUpPrompt =
+        prompt +
+        `\n\nYou have already created ${collectedQuestions.length} questions. ` +
+        `Create ${remaining} ADDITIONAL new questions that do not repeat any existing question. ` +
+        `Cover parts of the source not yet quizzed. Return ONLY valid JSON with exactly ${remaining} new questions.`;
+      try {
+        const topUpRaw = await generateText(topUpPrompt);
+        const topUpParsed = safeJsonParse<GeneratedQuiz>(topUpRaw);
+        if (!topUpParsed?.questions?.length) break;
+        for (const q of topUpParsed.questions) {
+          const key = normalizeQuestionKey(q.prompt);
+          if (seenPrompts.has(key)) continue;
+          seenPrompts.add(key);
+          collectedQuestions.push(q);
+          if (collectedQuestions.length >= targetQuestions) break;
+        }
+      } catch (e) {
+        console.log("[ai] generateQuizFromText top-up failed", e);
+        break;
+      }
+    }
+  }
+
+  const clampedQuestions = collectedQuestions.slice(0, planLimits.maxTotalQuestions);
+  console.log("[ai] generateQuizFromText parsed", {
+    title: firstParsed?.title,
+    firstBatchCount: firstParsed?.questions?.length ?? 0,
+    collectedCount: collectedQuestions.length,
+    clampedCount: clampedQuestions.length,
+    targetQuestions,
+    plan,
+  });
+
+  if (clampedQuestions.length > 0) {
     return {
-      ...parsed,
+      title: firstParsed?.title || (topicFocus ? `Quiz: ${topicFocus}` : "Quiz"),
       questions: clampedQuestions,
       estimatedTotalQuestions: clampedQuestions.length,
     };

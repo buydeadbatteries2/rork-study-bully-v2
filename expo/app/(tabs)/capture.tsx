@@ -627,11 +627,15 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
       setDaysOfWeek([1, 2, 3, 4, 5]);
       setAutoCorrect(false);
 
+      const shortfallNote =
+        questions.length < clampedTotal
+          ? `\n\nGenerated ${questions.length} of ${clampedTotal} requested questions — the source may not have had enough content. Add more pages or richer material for additional questions.`
+          : "";
       Alert.alert(
         "Ready",
-        processedDocument.numbered_questions_detected
+        (processedDocument.numbered_questions_detected
           ? "Document quiz extracted and quiz created."
-          : "Study Source captured and quiz created."
+          : "Study Source captured and quiz created.") + shortfallNote
       );
       if (isModal && safeCanGoBack()) {
         router.back();

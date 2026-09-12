@@ -821,6 +821,7 @@ export default function QuizzesScreen() {
             difficulty: editDifficulty,
             topicFocus: editTopicFocus.trim() || undefined,
             extractAll: true,
+            plan: subscriptionAccess.activeTier === "pro" ? "pro" : "starter",
           });
           
           if (generated.questions.length > 0) {
@@ -872,12 +873,17 @@ export default function QuizzesScreen() {
     setEditModalVisible(false);
     setEditingQuiz(null);
     
-    if (difficultyChanged && updatedQuestions !== editingQuiz.questions) {
+    if (Math.max(1, editQuestionsPerQuiz) > newMaxQuestions) {
+      Alert.alert(
+        "Saved",
+        `Quiz updated! This quiz has ${newMaxQuestions} questions available, so questions per quiz was capped at ${Math.min(Math.max(1, editQuestionsPerQuiz), newMaxQuestions)}. Change the difficulty to regenerate a larger question pool.`
+      );
+    } else if (difficultyChanged && updatedQuestions !== editingQuiz.questions) {
       Alert.alert("Saved", `Quiz updated! Questions regenerated for ${editDifficulty} difficulty.`);
     } else {
       Alert.alert("Saved", "Quiz updated successfully!");
     }
-  }, [editDifficulty, editTitle, editTopicFocus, editingQuiz, upsertQuiz, editFrequencyMinutes, editStartHour, editEndHour, editDaysOfWeek, editQuestionsPerQuiz, editPassingThreshold, originalDifficulty, studySources]);
+  }, [editDifficulty, editTitle, editTopicFocus, editingQuiz, upsertQuiz, editFrequencyMinutes, editStartHour, editEndHour, editDaysOfWeek, editQuestionsPerQuiz, editPassingThreshold, originalDifficulty, studySources, subscriptionAccess.activeTier]);
   
   const toggleEditDow = useCallback((dow: number) => {
     setEditDaysOfWeek((prev) => {
