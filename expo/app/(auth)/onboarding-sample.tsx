@@ -29,6 +29,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 
 import { validateAndExtractFromImage, generateQuizFromText } from "@/lib/ai";
+import { ensureAiConsent } from "@/lib/aiConsent";
 import type { GeneratedQuiz, GeneratedQuestion } from "@/lib/ai";
 import { useAuth } from "@/providers/AuthProvider";
 import { useTheme } from "@/providers/ThemeProvider";
@@ -175,6 +176,7 @@ export default function OnboardingSampleScreen() {
 
   const generateQuiz = useCallback(async () => {
     if (!pickedImage) return;
+    if (!(await ensureAiConsent("your study photo"))) return;
 
     setStep("generating");
     setGeneratingProgress(0);

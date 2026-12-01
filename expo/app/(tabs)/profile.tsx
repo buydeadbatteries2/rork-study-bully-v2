@@ -34,6 +34,7 @@ import { getAdBullyBucksPricePerDay } from "@/constants/bullyBucks";
 import { useTheme } from "@/providers/ThemeProvider";
 import { useButtonSound } from "@/hooks/useButtonSound";
 import { moderateText } from "@/lib/ai";
+import { AI_PROVIDER_NAME, ensureAiConsent, hasAiConsent, setAiConsent } from "@/lib/aiConsent";
 import { useSoundSettings, SoundSettings } from "@/providers/SoundSettingsProvider";
 import {
   AppTheme,
@@ -400,6 +401,31 @@ export default function ProfileScreen() {
   const [showCancelConfirm, setShowCancelConfirm] = useState<boolean>(false);
   const [showTosModal, setShowTosModal] = useState<boolean>(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState<boolean>(false);
+  const [aiConsentGranted, setAiConsentGranted] = useState<boolean>(false);
+  useEffect(() => {
+    void hasAiConsent().then(setAiConsentGranted);
+  }, []);
+  const handleAiConsentPress = useCallback(async () => {
+    if (aiConsentGranted) {
+      Alert.alert(
+        "Turn off AI processing?",
+        `Study photos and counselor messages will no longer be sent to ${AI_PROVIDER_NAME}. Photo capture and the counselor will ask again before they work.`,
+        [
+          { text: "Keep on", style: "cancel" },
+          {
+            text: "Turn off",
+            style: "destructive",
+            onPress: () => {
+              void setAiConsent(false).then(() => setAiConsentGranted(false));
+            },
+          },
+        ],
+      );
+    } else {
+      const granted = await ensureAiConsent("your study photos and counselor messages");
+      setAiConsentGranted(granted);
+    }
+  }, [aiConsentGranted]);
   const [showTransactionsModal, setShowTransactionsModal] = useState<boolean>(false);
   const [showSoundsModal, setShowSoundsModal] = useState<boolean>(false);
   const [isProcessingSubAction, setIsProcessingSubAction] = useState<boolean>(false);
@@ -1792,6 +1818,19 @@ export default function ProfileScreen() {
               <Text style={[styles.settingText, { color: theme.text }]}>Terms of Service</Text>
             </View>
             <ChevronRight color={theme.muted} size={20} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            testID="profileAiConsent"
+            style={[styles.settingRow, { borderBottomColor: theme.border }]}
+            onPress={() => { void handleAiConsentPress(); }}
+            activeOpacity={0.7}
+          >
+            <View style={styles.settingLeft}>
+              <Sparkles color={theme.tint} size={20} />
+              <Text style={[styles.settingText, { color: theme.text }]}>AI Processing</Text>
+            </View>
+            <Text style={{ color: theme.muted, fontSize: 14 }}>{aiConsentGranted ? "On" : "Off"}</Text>
           </TouchableOpacity>
 
           <TouchableOpacity

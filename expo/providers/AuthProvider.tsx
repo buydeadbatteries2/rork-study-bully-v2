@@ -550,8 +550,8 @@ export const [AuthProvider, useAuth] = createContextHook<AuthState>(() => {
     }
 
     if (user && inAuthGroup) {
-      const isOnSubscriptionGate = (segments?.[1] as string) === "subscription-gate";
-      const isOnOnboardingSample = (segments?.[1] as string) === "onboarding-sample";
+      const isOnSubscriptionGate = (segments as string[] | undefined)?.[1] === "subscription-gate";
+      const isOnOnboardingSample = (segments as string[] | undefined)?.[1] === "onboarding-sample";
       if (isOnOnboardingSample) {
         onboardingRedirectInFlightRef.current = false;
         return;

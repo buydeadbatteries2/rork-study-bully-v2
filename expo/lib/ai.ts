@@ -1,4 +1,4 @@
-import { generateObject, generateText } from "@rork-ai/toolkit-sdk";
+import { generateObject, generateText } from "@/lib/aiGateway";
 import { z } from "zod";
 import { compressAndHashImage, type OptimizedImage } from "@/lib/imageOptimizer";
 import { getCachedValidation, setCachedValidation } from "@/lib/quizCache";
@@ -273,7 +273,7 @@ export async function validateAndExtractFromImage(params: {
     },
   ];
 
-  const raw = await generateText({ messages });
+  const raw = await generateText({ messages }, { personalData: true });
   console.log("[ai] validateAndExtractFromImage raw response length:", raw?.length);
 
   const parsed = safeJsonParse<ImageValidationResult>(raw);
@@ -388,7 +388,7 @@ async function analyzeDocumentImage(params: {
       },
     ],
     schema: DocumentImageAnalysisSchema,
-  });
+  }, { personalData: true });
 
   const rawQuestions = result.questions
     .map((question) => cleanDocumentQuestion(question))
@@ -584,7 +584,7 @@ export async function ocrExtractTextFromBase64(params: {
     },
   ];
 
-  const text = await generateText({ messages });
+  const text = await generateText({ messages }, { personalData: true });
   const cleaned = (text ?? "").trim();
   console.log("[ai] ocrExtractTextFromBase64 done", {
     chars: cleaned.length,

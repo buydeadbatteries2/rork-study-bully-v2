@@ -1193,7 +1193,7 @@ export const [DataProvider, useData] = createContextHook(() => {
     if (!isHydrated || isAuthLoading || !currentUserId) return;
 
     const isInAuthGroup = segments[0] === "(auth)";
-    const authScreen = segments[1];
+    const authScreen = (segments as string[])[1];
     const isOnSubscriptionGate = isInAuthGroup && authScreen === "subscription-gate";
     const isOnOnboardingFlow = isInAuthGroup && authScreen !== "subscription-gate";
 

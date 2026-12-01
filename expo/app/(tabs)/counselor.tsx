@@ -47,17 +47,30 @@ import { useData, type Quiz, type QuizQuestion } from "@/providers/DataProvider"
 import { useSubscriptionAccess } from "@/hooks/useSubscriptionAccess";
 import { useTheme } from "@/providers/ThemeProvider";
 import { useBattle } from "@/providers/BattleProvider";
-import { useRorkAgent, createRorkTool } from "@rork-ai/toolkit-sdk";
+import { tool } from "ai";
+import { chatWithTools, type AiMessage } from "@/lib/aiGateway";
+import { ensureAiConsent } from "@/lib/aiConsent";
 import { useButtonSound } from "@/hooks/useButtonSound";
 import { z } from "zod";
 import { getDailyUsageCount, getMonthlyUsageCount, recordUsage, USAGE_LIMITS } from "@/lib/usageTracking";
 import { getSystemPromptForVersion } from "@/lib/counselorPrompt";
 
-type Message = {
+type ChatPart =
+  | { type: "text"; text: string }
+  | { type: "tool"; state: "output-available"; output: unknown };
+
+type ChatMessage = {
   id: string;
   role: "user" | "assistant";
-  content: string;
+  parts: ChatPart[];
 };
+
+function messageText(m: ChatMessage): string {
+  return m.parts
+    .map((p) => (p.type === "text" ? p.text : ""))
+    .join("")
+    .trim();
+}
 
 export default function CounselorScreen() {
   const { theme, mode } = useTheme();
@@ -71,7 +84,8 @@ export default function CounselorScreen() {
   const inputRef = useRef<TextInput>(null);
 
   const [input, setInput] = useState("");
-  const [_localMessages, _setLocalMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [error, setError] = useState<Error | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [showAnswerSheetModal, setShowAnswerSheetModal] = useState(false);
   const [selectedQuizForAnswers, setSelectedQuizForAnswers] = useState<Quiz | null>(null);
@@ -122,30 +136,11 @@ export default function CounselorScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPro, user?.userId]);
 
-  const _systemPrompt = useMemo(
+  const systemPrompt = useMemo(
     () => getSystemPromptForVersion(userVersion, userRole),
     [userVersion, userRole]
   );
 
-  const { messages, sendMessage, error } = useRorkAgent({
-    tools: {
-      getStudyTip: createRorkTool({
-        description: "Get a personalized study tip based on the user's quiz performance",
-        zodSchema: z.object({
-          topic: z.string().describe("The topic area to get tips for"),
-        }),
-        execute(tipInput) {
-          const avgScore = analytics.averageScore;
-          if (avgScore >= 80) {
-            return `Great job maintaining high scores! For ${tipInput.topic}, try teaching the material to someone else to deepen understanding.`;
-          } else if (avgScore >= 60) {
-            return `You're making progress! For ${tipInput.topic}, try breaking study sessions into 25-minute focused blocks with 5-minute breaks.`;
-          }
-          return `Let's build strong foundations! For ${tipInput.topic}, start with the basics and use flashcards for key concepts.`;
-        },
-      }),
-    },
-  });
 
   const gradientColors = useMemo(() => {
     return mode === "dark"
@@ -265,10 +260,24 @@ export default function CounselorScreen() {
       return;
     }
 
+    if (!(await ensureAiConsent("your counselor messages and quiz results"))) {
+      return;
+    }
+
     const userMessage = input.trim();
     setInput("");
     setIsLoading(true);
+    setError(null);
     Keyboard.dismiss();
+
+    const userChatMessage: ChatMessage = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      parts: [{ type: "text", text: userMessage }],
+    };
+    const history = [...messages, userChatMessage];
+    setMessages(history);
+    scrollChatToEnd();
 
     try {
       if (user?.userId) {
@@ -277,14 +286,48 @@ export default function CounselorScreen() {
         setMonthlyMessageCount((prev) => prev + 1);
       }
 
-      sendMessage(userMessage);
-      scrollChatToEnd();
+      const aiMessages: AiMessage[] = history
+        .slice(-20)
+        .map((m) => ({ role: m.role, content: messageText(m) }))
+        .filter((m) => m.content.length > 0);
+
+      const reply = await chatWithTools({
+        system: systemPrompt,
+        messages: aiMessages,
+        tools: {
+          getStudyTip: tool({
+            description: "Get a personalized study tip based on the user's quiz performance",
+            inputSchema: z.object({
+              topic: z.string().describe("The topic area to get tips for"),
+            }),
+            execute: async (tipInput) => {
+              const avgScore = analytics.averageScore;
+              if (avgScore >= 80) {
+                return `Great job maintaining high scores! For ${tipInput.topic}, try teaching the material to someone else to deepen understanding.`;
+              } else if (avgScore >= 60) {
+                return `You're making progress! For ${tipInput.topic}, try breaking study sessions into 25-minute focused blocks with 5-minute breaks.`;
+              }
+              return `Let's build strong foundations! For ${tipInput.topic}, start with the basics and use flashcards for key concepts.`;
+            },
+          }),
+        },
+      });
+
+      const parts: ChatPart[] = [
+        ...reply.toolOutputs.map((t): ChatPart => ({ type: "tool", state: "output-available", output: t.output })),
+      ];
+      if (reply.text.trim()) parts.push({ type: "text", text: reply.text.trim() });
+      if (parts.length > 0) {
+        setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: "assistant", parts }]);
+      }
     } catch (e) {
-      console.log("[Counselor] sendMessage error", e);
+      console.log("[Counselor] chat error", e instanceof Error ? e.message : e);
+      setError(e instanceof Error ? e : new Error("Something went wrong"));
     } finally {
       setIsLoading(false);
+      scrollChatToEnd();
     }
-  }, [input, isLoading, isPro, sendMessage, isAtLimit, isAtDailyLimit, dailyLimit, monthlyLimit, user?.userId, scrollChatToEnd]);
+  }, [input, isLoading, isPro, messages, systemPrompt, analytics.averageScore, isAtLimit, isAtDailyLimit, dailyLimit, monthlyLimit, user?.userId, scrollChatToEnd]);
 
   const getVersionLabel = useCallback(() => {
     switch (userVersion) {

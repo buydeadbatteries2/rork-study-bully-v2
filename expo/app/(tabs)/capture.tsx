@@ -40,6 +40,7 @@ import {
 } from "@/lib/ai";
 import { normalizeFrequencyMinutes } from "@/lib/quizSchedule";
 import type { UserPlan } from "@/lib/ai";
+import { ensureAiConsent } from "@/lib/aiConsent";
 import {
   Quiz,
   QuizQuestion,
@@ -449,6 +450,10 @@ export default function CaptureScreen({ isModal = false }: CaptureScreenProps) {
     }
 
     if (!validateRequiredFields()) {
+      return;
+    }
+
+    if (!(await ensureAiConsent("your study photos"))) {
       return;
     }
 
