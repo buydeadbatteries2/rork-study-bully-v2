@@ -112,13 +112,13 @@ const DocumentQuestionSchema = z.object({
 
 const DocumentImageAnalysisSchema = z.object({
   status: z.enum(["accepted", "rejected"]),
-  reason: z.string().nullable().optional(),
+  reason: z.string().nullable(),
   extracted_text: z.string(),
-  quiz_title: z.string().nullable().optional(),
+  quiz_title: z.string().nullable(),
   numbered_questions_detected: z.boolean(),
   questions: z.array(DocumentQuestionSchema),
   appears_to_continue: z.boolean(),
-  continuation_reason: z.string().nullable().optional(),
+  continuation_reason: z.string().nullable(),
   partial_question_detected: z.boolean(),
 });
 
