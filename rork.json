@@ -1,4 +1,5 @@
 {
+  "$schema": "https://rork.com/schema/rork.json",
   "apps": [
     {
       "name": "Study Bully",
@@ -9,7 +10,14 @@
       "name": "Functions",
       "path": "functions",
       "framework": "cloudflare"
+    },
+    {
+      "name": "Study Bully API",
+      "path": "web-study-bully-api",
+      "framework": "web",
+      "settings": {
+        "kind": "server-only"
+      }
     }
-  ],
-  "$schema": "https://rork.com/schema/rork.json"
+  ]
 }

@@ -1,6 +1,6 @@
+import { createOpenAI, type OpenAIProvider } from "@ai-sdk/openai";
 import {
   APICallError,
-  createGateway,
   generateObject as sdkGenerateObject,
   generateText as sdkGenerateText,
   type ModelMessage,
@@ -10,26 +10,51 @@ import {
 import type { z } from "zod";
 
 import { AiConsentRequiredError, hasAiConsent } from "@/lib/aiConsent";
+import { getSafeSession } from "@/lib/supabase";
 
 /**
- * Rork AI Cloud: every AI call in the app goes through Rork's Vercel AI Gateway
- * proxy. Model chosen from the live catalogue: Gemini 3.8 Flash, with
- * Gemini 3.7 Flash as a same-family fallback.
+ * AI provider: the app talks to our own OpenAI proxy (Study Bully API), which
+ * holds the OpenAI key server-side and verifies the caller's Supabase session.
+ * The key never enters the app bundle.
  */
-export const AI_MODEL_ID = "google/gemini-3.8-flash";
-const AI_FALLBACK_MODELS = ["google/gemini-3.7-flash"];
+export const AI_MODEL_ID = "gpt-4o-mini";
+
+const PROXY_BASE_URL = (process.env["EXPO_PUBLIC_SB_AI_PROXY_URL"] ?? "").replace(/\/+$/, "");
+// The AI SDK requires a non-empty apiKey; the real secret lives in the proxy.
+const PROXY_PLACEHOLDER_KEY = "managed-server-side";
+
+let providerInstance: OpenAIProvider | null = null;
+
+async function getProxyAccessToken(): Promise<string> {
+  const session = await getSafeSession();
+  return session?.access_token ?? "";
+}
+
+function getProvider(): OpenAIProvider {
+  if (!providerInstance) {
+    if (!PROXY_BASE_URL) {
+      throw new Error("AI is not available right now. Please try again later.");
+    }
+    providerInstance = createOpenAI({
+      baseURL: `${PROXY_BASE_URL}/openai/v1`,
+      apiKey: PROXY_PLACEHOLDER_KEY,
+      // Inject the signed-in user's Supabase token per request; the proxy
+      // verifies it before forwarding anything to OpenAI.
+      fetch: async (input, init) => {
+        const headers = new Headers(init?.headers);
+        const token = await getProxyAccessToken();
+        if (token) {
+          headers.set("Authorization", `Bearer ${token}`);
+        }
+        return fetch(input, { ...init, headers });
+      },
+    });
+  }
+  return providerInstance;
+}
 
 // Vercel refuses request bodies over 4.5 MB; keep headroom for the prompt.
 const MAX_IMAGE_BASE64_CHARS = 4_200_000;
-
-const gateway = createGateway({
-  baseURL: `${process.env["EXPO_PUBLIC_TOOLKIT_URL"]}/v2/vercel/v3/ai`,
-  apiKey: process.env["EXPO_PUBLIC_RORK_TOOLKIT_SECRET_KEY"],
-});
-
-const providerOptions = {
-  gateway: { models: AI_FALLBACK_MODELS },
-};
 
 type TextPart = { type: "text"; text: string };
 type ImagePart = { type: "image"; image: string };
@@ -83,7 +108,7 @@ function friendlyError(error: unknown): Error {
     if (status === 402) return new Error("AI is temporarily unavailable. Please try again later.");
     if (status === 413) return new Error("This image is too large to process. Please try a smaller photo.");
     if (status === 429) return new Error("Lots of people are studying right now. Please try again in a moment.");
-    if (status === 401) return new Error("AI is not available right now. Please try again later.");
+    if (status === 401 || status === 403) return new Error("Sign in to use AI features.");
   }
   return error instanceof Error ? error : new Error("Something went wrong with AI. Please try again.");
 }
@@ -102,8 +127,7 @@ export async function generateText(
   await guard(options);
   try {
     const base = {
-      model: gateway(AI_MODEL_ID),
-      providerOptions,
+      model: getProvider().chat(AI_MODEL_ID),
       maxOutputTokens: options?.maxOutputTokens,
       system: options?.system,
     };
@@ -125,8 +149,7 @@ export async function generateObject<S extends z.ZodType>(
   await guard(options);
   try {
     const result = await sdkGenerateObject({
-      model: gateway(AI_MODEL_ID),
-      providerOptions,
+      model: getProvider().chat(AI_MODEL_ID),
       schema: input.schema,
       messages: toModelMessages(input.messages),
       system: options?.system,
@@ -151,8 +174,7 @@ export async function chatWithTools(params: {
   await guard({ personalData: true });
   try {
     const result = await sdkGenerateText({
-      model: gateway(AI_MODEL_ID),
-      providerOptions,
+      model: getProvider().chat(AI_MODEL_ID),
       system: params.system,
       messages: toModelMessages(params.messages),
       tools: params.tools,

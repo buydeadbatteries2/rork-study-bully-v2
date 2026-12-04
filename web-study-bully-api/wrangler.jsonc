@@ -1,0 +1,28 @@
+{
+  "name": "web-study-bully-api",
+  "main": "index.ts",
+  "compatibility_date": "2026-04-29",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "vars": {
+    "EXPO_PUBLIC_SUPABASE_URL": "https://kraxdyqusfvqjdpriwpx.supabase.co",
+    "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtyYXhkeXF1c2Z2cWpkcHJpd3B4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njk0MjA2ODksImV4cCI6MjA4NDk5NjY4OX0.vCIhUcO_0WxuktJ0V8vxzdz-PsxCqkvgTtTIzbO_A4M"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "RATE_LIMITER",
+        "class_name": "RateLimiter"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "RateLimiter"
+      ]
+    }
+  ]
+}
