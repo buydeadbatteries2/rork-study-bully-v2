@@ -124,6 +124,8 @@ const DocumentImageAnalysisSchema = z.object({
 
 const documentImageSessionCache = new Map<string, DocumentImageAnalysis>();
 const MAX_EXTRACTED_TEXT_CHARS = 12000;
+// Enough readable text to build questions from; below this a rejection stands.
+const MIN_READABLE_TEXT_CHARS = 80;
 
 function normalizeWhitespace(value: string): string {
   return value.replace(/\s+/g, " ").trim();
@@ -335,7 +337,7 @@ async function analyzeDocumentImage(params: {
     plan,
   });
 
-  const cacheKey = `${optimized.hash}:${plan}:document-v1`;
+  const cacheKey = `${optimized.hash}:${plan}:document-v2`;
   const cached = documentImageSessionCache.get(cacheKey);
   if (cached) {
     console.log("[ai] analyzeDocumentImage session cache hit", {
@@ -357,6 +359,7 @@ async function analyzeDocumentImage(params: {
     "First decide whether the image is readable enough for OCR and quiz extraction.",
     "Reject blurry, unreadable, low-quality, dark, overexposed, or heavily cropped images.",
     "If rejected, provide a short user-friendly reason and leave questions empty.",
+    "Never reject an image only because it has no numbered questions: readable notes, textbook pages, handouts and study guides are valid input and must be accepted with their text in extracted_text.",
     "Detect whether the document contains numbered questions such as 1., 2., 3., etc.",
     "If numbered questions are detected, extract ALL complete visible questions in the exact order shown.",
     "Preserve original numbering and full question wording. Do not truncate a question mid-sentence.",
@@ -395,8 +398,16 @@ async function analyzeDocumentImage(params: {
     .filter((question): question is ExtractedDocumentQuestion => question !== null)
     .sort((a, b) => a.question_number - b.question_number);
 
+  // gpt-4o-mini sometimes marks readable, unnumbered notes as "rejected" while
+  // still returning their text. Readable text means the image is usable.
+  const extractedChars = (result.extracted_text ?? "").trim().length;
+  const status = result.status === "rejected" && extractedChars >= MIN_READABLE_TEXT_CHARS ? "accepted" : result.status;
+  if (status !== result.status) {
+    console.log("[ai] analyzeDocumentImage overriding rejection: readable text extracted", { extractedChars });
+  }
+
   const cleanedAnalysis: DocumentImageAnalysis = {
-    status: result.status,
+    status,
     reason: result.reason ?? undefined,
     extracted_text: clampExtractedText(result.extracted_text ?? ""),
     quiz_title: result.quiz_title ? normalizeWhitespace(result.quiz_title) : undefined,
@@ -612,6 +623,57 @@ export type GeneratedQuestion =
       correctAnswer: string;
       rationale: string;
     };
+
+const CHOICE_LABEL_RE = /^\s*(?:\(?([A-Ha-h])[).:]|([A-Ha-h])\s*[-–]\s)\s*/;
+
+function choiceKey(value: string): string {
+  return normalizeWhitespace(value.replace(CHOICE_LABEL_RE, "")).toLowerCase();
+}
+
+/**
+ * Repairs or drops malformed questions from the model so every saved question
+ * is answerable: a multiple-choice answer must be one of its choices, and a
+ * true/false answer must be "true" or "false".
+ */
+function sanitizeGeneratedQuestions(raw: unknown): GeneratedQuestion[] {
+  if (!Array.isArray(raw)) return [];
+  const out: GeneratedQuestion[] = [];
+  let dropped = 0;
+  for (const item of raw as Record<string, unknown>[]) {
+    const prompt = typeof item?.prompt === "string" ? item.prompt.trim() : "";
+    const rationale = typeof item?.rationale === "string" ? item.rationale : "";
+    const answer = item?.correctAnswer;
+    if (!prompt) { dropped += 1; continue; }
+
+    if (item.type === "multiple_choice") {
+      const choices = Array.isArray(item.choices)
+        ? (item.choices as unknown[]).filter((c): c is string => typeof c === "string" && c.trim().length > 0)
+        : [];
+      const answerText = typeof answer === "string" ? answer.trim() : "";
+      let match = choices.find((c) => c === answerText)
+        ?? choices.find((c) => choiceKey(c) === choiceKey(answerText));
+      if (!match && /^[A-Ha-h]$/.test(answerText)) {
+        match = choices[answerText.toUpperCase().charCodeAt(0) - 65];
+      }
+      if (choices.length < 2 || !match) { dropped += 1; continue; }
+      out.push({ type: "multiple_choice", prompt, choices, correctAnswer: match, rationale });
+    } else if (item.type === "true_false") {
+      const tf = String(answer ?? "").trim().toLowerCase();
+      if (tf !== "true" && tf !== "false") { dropped += 1; continue; }
+      out.push({ type: "true_false", prompt, correctAnswer: tf, rationale });
+    } else if (item.type === "fill_in") {
+      const text = typeof answer === "string" ? answer.trim() : "";
+      if (!text) { dropped += 1; continue; }
+      out.push({ type: "fill_in", prompt, correctAnswer: text, rationale });
+    } else {
+      dropped += 1;
+    }
+  }
+  if (dropped > 0) {
+    console.log("[ai] sanitizeGeneratedQuestions dropped malformed questions", { dropped, kept: out.length });
+  }
+  return out;
+}
 
 export type GeneratedQuiz = {
   title: string;
@@ -950,9 +1012,7 @@ export async function generateQuizFromText(params: {
 
   const firstRaw = await generateText(prompt);
   const firstParsed = safeJsonParse<GeneratedQuiz>(firstRaw);
-  const collectedQuestions: GeneratedQuestion[] = firstParsed?.questions?.length
-    ? [...firstParsed.questions]
-    : [];
+  const collectedQuestions: GeneratedQuestion[] = sanitizeGeneratedQuestions(firstParsed?.questions);
 
   // The model often self-limits its output and returns fewer questions than
   // requested. Top up with additional requests so the user's requested count is
@@ -974,9 +1034,9 @@ export async function generateQuizFromText(params: {
         `Cover parts of the source not yet quizzed. Return ONLY valid JSON with exactly ${remaining} new questions.`;
       try {
         const topUpRaw = await generateText(topUpPrompt);
-        const topUpParsed = safeJsonParse<GeneratedQuiz>(topUpRaw);
-        if (!topUpParsed?.questions?.length) break;
-        for (const q of topUpParsed.questions) {
+        const topUpQuestions = sanitizeGeneratedQuestions(safeJsonParse<GeneratedQuiz>(topUpRaw)?.questions);
+        if (!topUpQuestions.length) break;
+        for (const q of topUpQuestions) {
           const key = normalizeQuestionKey(q.prompt);
           if (seenPrompts.has(key)) continue;
           seenPrompts.add(key);

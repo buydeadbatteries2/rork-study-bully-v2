@@ -8,9 +8,10 @@ import { Alert, Linking } from "react-native";
  * is asked once, and can withdraw from Profile at any time.
  */
 
-const STORAGE_KEY = "study_bully_ai_consent_v1";
-export const AI_PROVIDER_NAME = "Google (Gemini), via Vercel AI Gateway";
-export const AI_PROVIDER_PRIVACY_URL = "https://policies.google.com/privacy";
+// v2: provider changed to OpenAI, so earlier consent (given for Google) is asked again once.
+const STORAGE_KEY = "study_bully_ai_consent_v2";
+export const AI_PROVIDER_NAME = "OpenAI";
+export const AI_PROVIDER_PRIVACY_URL = "https://openai.com/policies/privacy-policy/";
 
 let cached: boolean | null = null;
 
